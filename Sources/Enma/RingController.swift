@@ -352,9 +352,16 @@ private final class FirstClickView<Content: View>: NSHostingView<Content> {
     // MARK: Pasting
 
     private func apply(_ action: RingAction, _ items: [ClipItem]) {
-        let target = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let target = NSWorkspace.shared.frontmostApplication?.processIdentifier, count = monitor.count
+        if [Convert.Job.smaller.title, Convert.Job.gif.title].contains(action.title) { pad.say("working on it, this can take a while", for: 3) }
         Task {
             switch await action.run() {
+            case .converted(let files, let s): paster.deliver([ClipReader.files(files.map(\.path))], to: target); pad.say(s, for: 2.5)
+            // By now the user is doing something else, so nothing is typed into their app and a newer copy is left alone.
+            case .ready(let file, let s):
+                let free = monitor.count == count
+                if free { monitor.offer(ClipReader.files([file.path])) }
+                pad.say(s + (free ? ". ⌘V pastes it" : ". Saved beside the original"), for: 4)
             case .done: break
             case .failed: NSSound.beep()
             case .text(let s): paster.deliver([ClipReader.text(s)], to: target)

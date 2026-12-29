@@ -119,7 +119,7 @@ import SwiftUI
     }
 
     @objc private func installUpdate() {
-        guard !CommandTools.shared.isBusy else { return }
+        guard !CommandTools.shared.isBusy, Convert.shared.working == nil else { return }
         pad.save()
         store.flush()
         if updater.install() { updater.relaunch() } else { openSettings() }
@@ -163,7 +163,7 @@ import SwiftUI
         return a.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow
     }
 
-    func applicationWillTerminate(_ note: Notification) { pad?.save(); store?.flush() }
+    func applicationWillTerminate(_ note: Notification) { Convert.shared.stop(); pad?.save(); store?.flush() }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
@@ -175,6 +175,7 @@ import SwiftUI
         add(hotkeys.isRunning ? "Hold \(KeyCombo.open.modifiers) and tap \(KeyCombo.open.name.uppercased()) to open" : "\(KeyCombo.open.label) needs Accessibility access", hotkeys.isRunning ? nil : #selector(openSettings))
         add("Scratchpad" + (KeyCombo(prefs.scratchpadKey).map { "  \($0.label)" } ?? ""), #selector(openPad))
         menu.addItem(.separator())
+        if let w = Convert.shared.working { add("Stop “\(w)”", #selector(stopConverting)) }
         if case .ready(let v) = updater.state { add("Install Enma \(v) and Reopen", #selector(installUpdate)) }
         add(prefs.paused ? "Resume Capture  (⌥ click)" : "Pause Capture  (⌥ click)", #selector(togglePause))
         add("Clear History…", #selector(clear))
@@ -291,6 +292,7 @@ import SwiftUI
         }
     }
 
+    @objc private func stopConverting() { Convert.shared.stop() }
     @objc private func openPad() { pad.show() }
     @objc private func emailFeedback() { Contact.email.map { _ = NSWorkspace.shared.open($0) } }
     @objc private func reportIssue() { Contact.issue.map { _ = NSWorkspace.shared.open($0) } }

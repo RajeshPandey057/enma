@@ -16,7 +16,7 @@ Keep ⌥ down and press:
 |---|---|
 | V | the next copy, and ⇧V for the one before |
 | D | look inside: login tokens, Unix times, Base64, addresses, contacts, file paths |
-| X | change it: case, sorting, sums, JSON, encoding, or paste it part by part |
+| X | change it: case, sorting, sums, JSON, encoding, or paste it part by part. Pictures become WebP, videos a smaller MP4 or a GIF |
 | R | paste several copies, one per field |
 | \| | run a shell command on it |
 | F | search |
@@ -26,6 +26,7 @@ Keep ⌥ down and press:
 - Pastes fit the app they land in. Tab gives exactly what you copied.
 - Passwords are kept, always hidden, and need Touch ID to be shown.
 - API keys inside longer text are left out of a paste, unless you press U.
+- WebP, video and GIF use `webp` and `ffmpeg` from Homebrew, which Settings can install. The original file is never changed.
 - Settings are one text file, `~/.config/enma/config`. Any Ghostty theme works.
 
 ## Privacy

@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// One row in the tools or details list.
 struct RingAction {
-    enum Outcome { case text(String), payload(ClipPayload), parts([ClipPayload]), ask(Assistant.Job, Assistant.Input), askAndPaste(Assistant.Job, Assistant.Input), tool(RingTool), type(String), oneByOne([Part], ClipItem), message(String), reveal(String), done, failed }
+    enum Outcome { case text(String), payload(ClipPayload), parts([ClipPayload]), ask(Assistant.Job, Assistant.Input), askAndPaste(Assistant.Job, Assistant.Input), tool(RingTool), type(String), oneByOne([Part], ClipItem), converted([URL], String), ready(URL, String), message(String), reveal(String), done, failed }
     var icon: String?
     let title: String
     let preview: String
@@ -237,7 +237,7 @@ struct RingAction {
         if items.count == 1, first.kind == .image {
             let load = { [store] in store.payload(for: first.id)?.first(PasteType.png) }
             return [ocr(load), saved(first, load(), "png")] + imageTools(load, longest: first.title.split { !$0.isNumber }.compactMap { Int($0) }.max() ?? 0)
-                + sending({ load().flatMap(NSImage.init(data:)).map { [$0] } ?? [] }, reminders: false) + shortcuts(picture: true) { load().map(Shortcuts.Input.picture) }
+                + webp([]) { load() } + sending({ load().flatMap(NSImage.init(data:)).map { [$0] } ?? [] }, reminders: false) + shortcuts(picture: true) { load().map(Shortcuts.Input.picture) }
         }
         if items.count > 1, !out.isEmpty || items.contains(where: { [.image, .pdf, .file, .code].contains($0.kind) }) { out += promptRow(items) }
         guard items.allSatisfy({ ![.image, .pdf].contains($0.kind) }) else { return out }
@@ -327,6 +327,8 @@ struct RingAction {
             RingAction("Path for terminal", preview: paths.map(PasteFit.shellQuoted).joined(separator: " ")) { .text(paths.map(PasteFit.shellQuoted).joined(separator: " ")) },
         ]
         out += compareFiles(paths)
+        if paths.allSatisfy(Convert.isPicture) { out += webp(paths) { nil } }
+        if paths.count == 1, let path = paths.first, Convert.isMovie(path) { out += [video(.smaller, path), video(.gif, path)].compactMap { $0 } }
         if paths.count == 1, let path = paths.first {
             let kind = FileKind.of(path)
             let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int) ?? 0
@@ -362,6 +364,37 @@ struct RingAction {
         }
         out.append(edit("Rotate right", "rotate.right", "") { ImageEdit.rotateRight($0) })
         return out
+    }
+
+    /// Hidden where it can never work: without the program, and without Homebrew to get it.
+    private func canOffer(_ job: Convert.Job) -> Bool { CommandTools.shared.brew != nil || Convert.find(job == .webp ? "cwebp" : "ffmpeg") != nil }
+
+    /// Pictures take a moment, so the new files are pasted at once.
+    private func webp(_ paths: [String], _ load: @escaping @MainActor () -> Data?) -> [RingAction] {
+        guard canOffer(.webp) else { return [] }
+        return [row(Convert.Job.webp.title, Convert.Job.webp.icon, Convert.Job.webp.about + (paths.isEmpty ? ", saved in Downloads" : ", saved beside the original")) {
+            do {
+                if paths.isEmpty {
+                    guard let data = load() else { return .failed }
+                    let u = try await Convert.shared.run(picture: data)
+                    return .converted([u], Convert.report(u, was: data.count))
+                }
+                var made: [URL] = []
+                for p in paths { made.append(try await Convert.shared.run(.webp, file: p)) }
+                let was = paths.reduce(0) { $0 + Convert.size(URL(fileURLWithPath: $1)) }
+                return .converted(made, made.count == 1 ? Convert.report(made[0], was: was) : "\(made.count) WebP files made")
+            } catch { return .message((error as? Convert.Failure)?.text ?? error.localizedDescription) }
+        }]
+    }
+
+    private func video(_ job: Convert.Job, _ path: String) -> RingAction? {
+        guard canOffer(job) else { return nil }
+        return row(job.title, job.icon, job.about) {
+            do {
+                let u = try await Convert.shared.run(job, file: path)
+                return .ready(u, Convert.report(u, was: job == .smaller ? Convert.size(URL(fileURLWithPath: path)) : 0))
+            } catch { return .message((error as? Convert.Failure)?.text ?? error.localizedDescription) }
+        }
     }
 
     /// macOS shows its own small window to confirm.

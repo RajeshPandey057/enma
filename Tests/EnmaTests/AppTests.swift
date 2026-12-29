@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import EnmaCore
 import XCTest
 @testable import Enma
@@ -685,5 +686,65 @@ final class ContactTests: XCTestCase {
         XCTAssertNil(Updater.team(of: own), "a build without a developer never updates itself")
         try Data("x".utf8).write(to: copy.appendingPathComponent("Contents/Resources/extra.txt")); XCTAssertFalse(Updater.sameDeveloper(copy, own))
         XCTAssertFalse(Updater.sameDeveloper(try app("plain", "1"), a))
+    }
+}
+
+/// With the real programs, so skipped where they are missing.
+@MainActor final class ConvertTests: XCTestCase {
+    private var dir: URL!
+    override func setUp() async throws {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("enma-convert-\(UUID())")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+    override func tearDown() async throws { try? FileManager.default.removeItem(at: dir) }
+
+    private func film(_ name: String, _ more: [String] = []) throws -> String {
+        guard let f = Convert.find("ffmpeg") else { throw XCTSkip("no ffmpeg") }
+        let to = dir.appendingPathComponent(name).path, p = Process()
+        p.executableURL = f; p.arguments = ["-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=2001x1125:rate=60:duration=2", "-f", "lavfi", "-i", "sine=duration=2"] + more + ["-pix_fmt", "yuv444p", "-c:v", "libx264", "-crf", "5", to]
+        try p.run(); p.waitUntilExit(); XCTAssertEqual(p.terminationStatus, 0); return to
+    }
+    private func names() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted() }
+    private func failure(_ job: Convert.Job, _ file: String) async -> String? {
+        do { _ = try await Convert.shared.run(job, file: file); return nil } catch { return (error as? Convert.Failure)?.text }
+    }
+
+    func testVideo() async throws {
+        // An odd size, which H.264 refuses, and a name a shell would trip over.
+        let file = try film("it's $(a).mov"), before = try Data(contentsOf: URL(fileURLWithPath: file))
+        let small = try await Convert.shared.run(.smaller, file: file)
+        XCTAssertEqual(small.lastPathComponent, "it's $(a) smaller.mp4"); XCTAssertLessThan(Convert.size(small), before.count)
+        let track = try await AVURLAsset(url: small).loadTracks(withMediaType: .video)[0], size = try await track.load(.naturalSize), rate = try await track.load(.nominalFrameRate)
+        XCTAssertEqual(size.width, 1920, accuracy: 3, "shown in its own proportions"); XCTAssertEqual(size.height, 1078); XCTAssertEqual(rate, 30, accuracy: 0.5)
+        let sound = try await AVURLAsset(url: small).loadTracks(withMediaType: .audio); XCTAssertEqual(sound.count, 1)
+        let gif = try await Convert.shared.run(.gif, file: file), src = CGImageSourceCreateWithURL(gif as CFURL, nil)!
+        XCTAssertEqual(ImageEdit.size(try Data(contentsOf: gif))?.width, 800); XCTAssertEqual(CGImageSourceGetCount(src), 24, accuracy: 2)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: file)), before, "the original stays as it was")
+        let again = try await Convert.shared.run(.gif, file: file); XCTAssertEqual(again.lastPathComponent, "it's $(a) 2.gif")
+        let already = await failure(.smaller, small.path); XCTAssertTrue(already == nil || already == "it is already small")
+        try Data("not a video".utf8).write(to: dir.appendingPathComponent("bad.mp4"))
+        let bad = await failure(.smaller, dir.appendingPathComponent("bad.mp4").path); XCTAssertTrue(bad?.hasPrefix("ffmpeg could not do it") == true, bad ?? "")
+        XCTAssertFalse(try names().contains("bad smaller.mp4")); XCTAssertNil(Convert.shared.working)
+    }
+    func testStop() async throws {
+        let file = try film("a.mov", ["-t", "2"])
+        async let why = failure(.smaller, file)
+        while Convert.shared.working == nil { try await Task.sleep(for: .milliseconds(5)) }
+        try await Task.sleep(for: .milliseconds(150)); Convert.shared.stop()
+        let said = await why; XCTAssertEqual(said, "stopped"); XCTAssertEqual(try names(), ["a.mov"])
+    }
+    func testWebP() async throws {
+        guard Convert.find("cwebp") != nil else { throw XCTSkip("no cwebp") }
+        let image = NSImage(size: NSSize(width: 300, height: 200), flipped: false) { r in NSColor.systemRed.setFill(); r.fill(); return true }
+        let rep = NSBitmapImageRep(data: image.tiffRepresentation!)!, wide = max(rep.pixelsWide, rep.pixelsHigh)
+        for (name, type) in [("a.png", NSBitmapImageRep.FileType.png), ("b.jpg", .jpeg), ("c.gif", .gif)] {
+            let u = dir.appendingPathComponent(name); try rep.representation(using: type, properties: [:])!.write(to: u)
+            XCTAssertTrue(Convert.isPicture(u.path))
+            let made = try await Convert.shared.run(.webp, file: u.path), data = try Data(contentsOf: made)
+            XCTAssertEqual(made.pathExtension, "webp"); XCTAssertEqual(String(decoding: data[8..<12], as: UTF8.self), "WEBP")
+            XCTAssertEqual(ImageEdit.size(data).map { max($0.width, $0.height) }, wide)
+            XCTAssertFalse(Convert.isPicture(made.path), "no row on what is WebP already")
+        }
+        XCTAssertEqual(try names(), ["a.png", "a.webp", "b.jpg", "b.webp", "c.gif", "c.webp"])
     }
 }

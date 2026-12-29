@@ -24,6 +24,7 @@ import EnmaCore
     static let all: [(brew: String, tools: Set<String>, titles: [String])] = {
         var order: [String] = [], tools: [String: Set<String>] = [:], titles: [String: [String]] = [:]
         for r in Recipe.all { if let b = r.brew { if tools[b] == nil { order.append(b) }; tools[b, default: []].insert(r.tool); titles[b, default: []].append(r.title) } }
+        for p in Convert.programs { if tools[p.brew] == nil { order.append(p.brew) }; tools[p.brew, default: []].formUnion(p.tools); titles[p.brew, default: []] += p.titles }
         return order.map { ($0, tools[$0]!, titles[$0]!) }
     }()
     var missing: [String] { Self.all.filter { !$0.tools.isSubset(of: installed) }.map(\.brew) }
@@ -33,7 +34,7 @@ import EnmaCore
     /// Looks for the programs the way the user's own shell would. Only when a list of them is about to be shown.
     func refresh() async {
         brew = findBrew()
-        let names = Set(Recipe.all.filter { $0.brew != nil }.map(\.tool)).sorted()
+        let names = Self.all.reduce(into: Set<String>()) { $0.formUnion($1.tools) }.sorted()
         let found = await ShellCommand().run(names.map { "command -v \($0)" }.joined(separator: "\n"), input: "", in: nil, timeout: 5)
         guard !found.timedOut, let list = found.text else { return }
         let now = Set(list.split(separator: "\n").map { (String($0) as NSString).lastPathComponent })
