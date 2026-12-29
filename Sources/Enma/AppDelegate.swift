@@ -83,10 +83,10 @@ import SwiftUI
         indexer.run()
         if !hotkeys.start() || monitor.access == .denied { openSettings() }
         // Not inside this call, because a waiting window would hold up the rest of the launch.
-        if Usage.shared.needsNotice {
+        if Usage.shared.needsAnswer {
             RunLoop.main.perform { MainActor.assumeIsolated {
                 NSApp.activate(ignoringOtherApps: true)
-                Usage.shared.answer(Self.usageNotice(asking: Usage.shared.asksFirst).runModal() == .alertFirstButtonReturn)
+                Usage.shared.answer(Self.usageQuestion().runModal() == .alertFirstButtonReturn)
             } }
         }
         // Picks up the permission as soon as it is granted, with no relaunch.
@@ -254,19 +254,13 @@ import SwiftUI
     @objc private func reportIssue() { Contact.issue.map { _ = NSWorkspace.shared.open($0) } }
     @objc private func quit() { NSApp.terminate(nil) }
 
-    static func usageNotice(asking: Bool) -> NSAlert {
+    static func usageQuestion() -> NSAlert {
         let a = NSAlert()
-        if asking {
-            a.messageText = "Share analytics?"
-            a.informativeText = "Once a day Enma would send which features you used and how often. It never sends what you copy, type or search.\n\nYou can change this in Settings, under privacy."
-            // Neither button is the highlighted one, so the choice is a free one.
-            a.addButton(withTitle: "Allow").keyEquivalent = ""
-            a.addButton(withTitle: "No thanks").keyEquivalent = "\u{1b}"
-            return a
-        }
-        a.messageText = "Analytics are on"
-        a.informativeText = "Once a day Enma sends which features you used and how often. It never sends what you copy, type or search.\n\nYou can turn this off in Settings, under privacy."
-        a.addButton(withTitle: "Continue")
+        a.messageText = "Share analytics?"
+        a.informativeText = "Once a day Enma would send which features you used and how often. It never sends what you copy, type or search.\n\nYou can change this in Settings, under privacy."
+        // Neither button is the highlighted one, so the choice is a free one.
+        a.addButton(withTitle: "Allow").keyEquivalent = ""
+        a.addButton(withTitle: "No thanks").keyEquivalent = "\u{1b}"
         return a
     }
 

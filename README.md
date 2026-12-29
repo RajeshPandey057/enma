@@ -30,7 +30,7 @@ Keep ⌥ down and press:
 
 ## Privacy
 
-Your history stays on your Mac, encrypted, with the key in your Keychain. There is no account and no server of mine for it. Usage counting is in [Usage.swift](Sources/Enma/Usage.swift), and does nothing in a build without a PostHog key.
+Your history stays on your Mac, encrypted, with the key in your Keychain. There is no account and no server of mine for it. Enma asks before it counts which features you use, and never counts what you copy. The code is in [Usage.swift](Sources/Enma/Usage.swift). A build you make yourself sends nothing.
 
 ## Build it
 
@@ -46,7 +46,7 @@ macOS asks for Accessibility access, because Enma listens for ⌥V and pastes fo
 
 ## Bugs and ideas
 
-Please open an issue. Never paste a real password or key into one.
+Please open an issue, or write to hello@rajeshpandey.dev. Never paste a real password or key into one.
 
 I am not taking code from others yet. A paid iPhone app that shares `EnmaCore` is planned, and I need to own what goes into it.
 

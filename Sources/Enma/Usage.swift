@@ -1,7 +1,6 @@
 import Foundation
 
-/// Counts which features are used and sends the totals once a day, unless the user turns it off. In Europe it waits for a yes.
-/// Nothing is counted before the user has seen the notice that says so.
+/// Counts which features are used and sends the totals once a day, but only after the user said yes.
 /// The features are a fixed list, so nothing that was copied, typed or opened can end up in it.
 @MainActor final class Usage: ObservableObject {
     enum Feature: String, CaseIterable { case paste, tools, details, ai, snippets, search, preview, fit, queue, pad, note, command, example, trail }
@@ -16,24 +15,17 @@ import Foundation
     /// Without a project key there is nowhere to send to, so Settings shows nothing about it.
     var isAvailable: Bool { key != nil }
     @Published private(set) var isOn: Bool
-    /// The notice at launch has been closed, or the switch was used.
+    /// The question at launch was answered, or the switch was used.
     @Published private(set) var isKnown: Bool
-    var needsNotice: Bool { isAvailable && !isKnown }
-    private var counting: Bool { key != nil && isKnown && isOn }
-
-    /// Where a notice is not enough: the EU, Iceland, Liechtenstein, Norway, the United Kingdom and Switzerland.
-    static let regionsToAsk: Set<String> = ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL",
-                                            "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO", "GB", "CH"]
-    let asksFirst: Bool
+    var needsAnswer: Bool { isAvailable && !isKnown }
+    private var counting: Bool { key != nil && isOn }
 
     static var builtInKey: String? { (Bundle.main.object(forInfoDictionaryKey: "EnmaUsageKey") as? String).flatMap { $0.hasPrefix("phc_") ? $0 : nil } }
 
-    init(key: String?, defaults: UserDefaults = .standard, region: String? = Locale.current.region?.identifier, post: @escaping (URLRequest) async -> Bool = Usage.send) {
+    init(key: String?, defaults: UserDefaults = .standard, post: @escaping (URLRequest) async -> Bool = Usage.send) {
         self.key = key; self.defaults = defaults; self.post = post
         let answer = defaults.object(forKey: "usage") as? Bool
-        // A Mac that names no region is asked too.
-        asksFirst = region.map(Self.regionsToAsk.contains) ?? true
-        isOn = answer ?? !asksFirst; isKnown = answer != nil
+        isOn = answer ?? false; isKnown = answer != nil
     }
 
     func answer(_ yes: Bool) {
@@ -57,7 +49,7 @@ import Foundation
     /// Exactly what is sent. Settings shows this same text.
     var message: [String: Any] {
         let v = ProcessInfo.processInfo.operatingSystemVersion
-        var p: [String: Any] = ["app": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev", "macos": "\(v.majorVersion).\(v.minorVersion)",
+        var p: [String: Any] = ["product": "enma-mac", "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev", "macos": "\(v.majorVersion).\(v.minorVersion)",
                                 // No profile of a person, and no place worked out from the network address.
                                 "$process_person_profile": false, "$geoip_disable": true]
         for (k, n) in counts { p["used_\(k)"] = n }

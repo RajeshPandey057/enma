@@ -288,19 +288,17 @@ import XCTest
         let two = await rows(items); XCTAssertEqual(two["Files"], "file:2"); XCTAssertEqual(two["Path"], paths.joined(separator: "\n"))
     }
 
-    func testUsageOnlyAfterTheNotice() async throws {
+    func testUsageOnlyAfterAYes() async throws {
         let name = "enma-usage-\(UUID())", d = UserDefaults(suiteName: name)!
         defer { d.removePersistentDomain(forName: name) }
         var bodies: [[String: Any]] = [], works = false
-        func make(_ key: String? = "phc_test", _ region: String? = "IN") -> Usage {
-            Usage(key: key, defaults: d, region: region) { r in bodies.append(try! JSONSerialization.jsonObject(with: r.httpBody!) as! [String: Any]); return works }
+        func make(_ key: String? = "phc_test") -> Usage {
+            Usage(key: key, defaults: d) { r in bodies.append(try! JSONSerialization.jsonObject(with: r.httpBody!) as! [String: Any]); return works }
         }
         let day1 = Date(timeIntervalSince1970: 1_766_900_000), day2 = day1.addingTimeInterval(86_400)
-        // No key, notice not read yet, or turned off: nothing is counted or sent.
+        // No key, not answered yet, or turned off: nothing is counted or sent.
         let none = make(nil); none.count(.paste, now: day1); await none.sendIfDue(now: day2)
-        // In Europe, or when the Mac names no region, it is off until allowed.
-        for r in ["DE", "GB", nil] { XCTAssertFalse(make("phc_test", r).isOn); XCTAssertTrue(make("phc_test", r).asksFirst) }
-        let u = make(); XCTAssertTrue(u.isOn); XCTAssertTrue(u.needsNotice); XCTAssertFalse(none.needsNotice); u.count(.paste, now: day1); await u.sendIfDue(now: day2)
+        let u = make(); XCTAssertFalse(u.isOn); XCTAssertTrue(u.needsAnswer); XCTAssertFalse(none.needsAnswer); u.count(.paste, now: day1); await u.sendIfDue(now: day2)
         u.answer(false); u.count(.paste, now: day1); await u.sendIfDue(now: day2)
         XCTAssertTrue(bodies.isEmpty); XCTAssertNil(d.object(forKey: "usage-counts")); XCTAssertNil(d.object(forKey: "usage-id"))
 
@@ -312,9 +310,9 @@ import XCTest
         XCTAssertEqual(bodies.count, 2)
         XCTAssertEqual(Set(bodies[1].keys), ["api_key", "event", "distinct_id", "timestamp", "properties"])
         let p = bodies[1]["properties"] as! [String: Any]
-        XCTAssertEqual(Set(p.keys), ["app", "macos", "$process_person_profile", "$geoip_disable", "used_paste", "used_tools"])
+        XCTAssertEqual(Set(p.keys), ["product", "version", "macos", "$process_person_profile", "$geoip_disable", "used_paste", "used_tools"])
         XCTAssertEqual(p["used_paste"] as? Int, 2)
-        XCTAssertTrue(make().isOn); XCTAssertFalse(make().needsNotice)
+        XCTAssertTrue(make().isOn); XCTAssertFalse(make().needsAnswer)
         u.answer(false); XCTAssertNil(d.object(forKey: "usage-id"))
     }
 

@@ -174,11 +174,11 @@ import SwiftUI
             }
             prefs.look.blur = .glass
             if ProcessInfo.processInfo.environment["ENMA_USAGE_NOTICE"] != nil { Usage.shared = Usage(key: "phc_demo", defaults: UserDefaults(suiteName: "enma-demo")!, post: { _ in false }) }
-            for (name, ask) in [("usage-notice", false), ("usage-question", true)] where wanted(name) {
-                let a = AppDelegate.usageNotice(asking: ask)
+            if wanted("usage-question") {
+                let a = AppDelegate.usageQuestion()
                 a.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
                 // An alert draws itself only while it runs, and only on the screen.
-                let t = Timer(timeInterval: 1, repeats: false) { _ in MainActor.assumeIsolated { a.window.level = NSWindow.Level(back.level.rawValue + 1); CATransaction.flush(); usleep(300_000); capture(name, in: a.window.frame); NSApp.abortModal() } }
+                let t = Timer(timeInterval: 1, repeats: false) { _ in MainActor.assumeIsolated { a.window.level = NSWindow.Level(back.level.rawValue + 1); CATransaction.flush(); usleep(300_000); capture("usage-question", in: a.window.frame); NSApp.abortModal() } }
                 RunLoop.main.add(t, forMode: .modalPanel)
                 a.runModal(); a.window.orderOut(nil)
             }

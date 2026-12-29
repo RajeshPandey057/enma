@@ -12,5 +12,6 @@
 <key>CFBundleIconName</key><string>AppIcon</string>
 <key>NSAppleEventsUsageDescription</key><string>Lets Enma see which folder and coding agent your terminal is showing, and open new tabs in it. Also checks that a shortcut you pick takes input.</string>
 <key>LSUIElement</key><true/>
+<key>EnmaFeedback</key><string>hello@rajeshpandey.dev</string>
 <key>EnmaIssues</key><string>https://github.com/RajeshPandey057/enma/issues/new</string>
 </dict></plist>
