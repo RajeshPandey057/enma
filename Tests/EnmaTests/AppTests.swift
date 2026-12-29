@@ -508,6 +508,24 @@ import XCTest
         }
     }
 
+    func testPiecesForR() throws {
+        let (prefs, store, paster) = try parts()
+        let b = ActionBuilder(store: store, snippets: SnippetStore(file: SnippetFile(directory: dir, vault: Vault(key: .init(size: .bits256)))), paster: paster, prefs: prefs)
+        func item(_ s: String, sensitive: Bool = false) -> ClipItem {
+            store.add(ClipItem(kind: Classifier.kind(of: s), title: s, text: s, sensitive: sensitive), payload: ClipReader.text(s)); return store.items[0]
+        }
+        let list = item((1...9).map { "- `name\($0)`" }.joined(separator: "\n")), plain = item("one\ntwo")
+        XCTAssertEqual(b.pieces([list])?.map(\.value), (1...9).map { "name\($0)" })
+        XCTAssertTrue(b.tools([list]).contains { $0.title == "Paste part by part" })
+        XCTAssertEqual(b.pieces([plain])?.map(\.value), ["one", "two"])
+        XCTAssertTrue(b.tools([plain]).contains { $0.title == "Paste line by line" })
+        let names = ["pandeyrajesh", "rajesh.pandey.in", "rajeshpandey.me", "therajeshpandey", "iamrajeshpandey", "itsrajeshpandey", "thisisrajeshpandey", "realrajeshpandey", "mrrajeshpandey"]
+        let real = names.map { "- `\($0)`" }.joined(separator: "\n")
+        XCTAssertFalse(Classifier.looksSensitive(real))
+        XCTAssertEqual(b.pieces([item(real)])?.map(\.value), names)
+        XCTAssertNil(b.pieces([list, plain])); XCTAssertNil(b.pieces([item("one line")])); XCTAssertNil(b.pieces([item("a\nb", sensitive: true)]))
+    }
+
     func testPrompts() throws {
         let url = dir.appendingPathComponent("config")
         var p = Preferences(url: url); XCTAssertEqual(p.prompts, SavedPrompt.starters); XCTAssertEqual(p.problems, [])

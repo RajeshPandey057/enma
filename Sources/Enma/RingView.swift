@@ -316,6 +316,7 @@ struct RingView: View {
             if let s = model.secret { out.append(("u", model.hidingKeys ? "keep the \(s)" : "leave it out")) }
             if let f = model.fit { out.append(("tab", model.fitted ? "as copied" : f)) }
             if model.links > 1 { out.append(("w", "open \(model.links) links")) }
+            if model.pieces > 1 { out.append(("r", "\(model.pieces) items, one by one")) }
             if let r = model.readable { out.append(("d", r)) }
             if model.marks.order.count > 1 { out += [("x", "combine"), ("r", "one by one"), ("e", "by example")] }
             else { out += [("x", "tools")] + (model.lastTool.map { [(".", $0.lowercased())] } ?? []) + [("space", model.enlarged ? "close preview" : "preview"), ("d", "details"), ("a", "ai"), ("n", "note")].filter { $0.0 != "d" || model.readable == nil } }

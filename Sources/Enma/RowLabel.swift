@@ -107,7 +107,7 @@ struct KeyCap: View {
         ("hold \(KeyCombo.open.name)", "checklist", "mark several, paste together"), ("m", "checkmark.circle", "mark one"),
         ("space", "eye", "preview"), ("space space", "pin.square", "keep the preview on screen"), ("f", "magnifyingglass", "search, then tab filters by type"),
         ("x", "wrench.and.screwdriver", "tools for this item"), (".", "arrow.clockwise", "the last tool again"), ("d", "info.circle", "details"), ("a", "sparkles", "ask AI, with your own prompts"), ("s", "text.quote", "snippets"),
-        ("n", "note.text.badge.plus", "add to the scratchpad"), ("w", "link", "open every web link in it"), ("o", "arrow.up.forward.app", "open in its app"), ("r", "list.number", "paste several, one per field"),
+        ("n", "note.text.badge.plus", "add to the scratchpad"), ("w", "link", "open every web link in it"), ("o", "arrow.up.forward.app", "open in its app"), ("r", "list.number", "paste several, or the lines of one, one per field"),
         ("u", "key", "keep a key that would be left out"), ("e", "wand.and.rays", "teach by example"), ("|", "terminal", "run a command on it"), ("t", "point.topleft.down.to.point.bottomright.curvepath", "work trail"),
         ("p", "pin", "pin"), ("⌫", "trash", "delete"), ("z", "arrow.uturn.backward", "undo delete"), ("?", "keyboard", "this list"), ("esc", "xmark", "back, or close"),
     ] }

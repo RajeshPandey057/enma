@@ -27,6 +27,8 @@ import SwiftUI
     @Published var links = 0
     /// What D can read in the selected item, such as "jwt".
     @Published var readable: String?
+    /// How many list items R would paste one by one.
+    @Published var pieces = 0
     /// The compact wheel shown before the list.
     @Published var peek = false
     /// Usable screen size, and where the pointer was if the ring opens beside it.
@@ -255,13 +257,17 @@ private final class FirstClickView<Content: View>: NSHostingView<Content> {
 
     /// Works out what can be offered for the selected or marked items. Nothing here changes a paste by itself.
     private func updateFit() {
-        guard machine.pane == .list, !machine.isSearching else { model.fit = nil; model.secret = nil; model.links = 0; model.readable = nil; return }
+        guard machine.pane == .list, !machine.isSearching else { model.fit = nil; model.secret = nil; model.links = 0; model.readable = nil; model.pieces = 0; return }
         let items = subjects, ids = items.map(\.id), open = items.filter { !$0.sensitive && ![.image, .pdf, .file].contains($0.kind) }
         if ids != chosenFor { chosenFor = ids; model.fitted = prefs.smartPaste && !ordinary; model.hidingKeys = prefs.leaveOutKeys && !ordinary }
         model.fit = paster.note(for: items)
         model.secret = open.lazy.compactMap { Secrets.inside($0.text).first }.first
         model.readable = items.count == 1 && ![.image, .pdf, .file].contains(items[0].kind) ? Decode.read(items[0].text).map { "read the \($0.name)" } : nil
-        if model.readable == nil, open.count == 1, items.count == 1, let p = Parts.split(open[0].text, code: open[0].kind == .code), p.steps.count > 1 { model.readable = "split the \(p.kind)" }
+        model.pieces = 0
+        if open.count == 1, items.count == 1, let p = Parts.split(open[0].text, code: open[0].kind == .code), p.steps.count > 1 {
+            if model.readable == nil { model.readable = "split the \(p.kind)" }
+            if p.kind == "list", open[0].text.count < 4000, oneByOne(items[0]).count == 1 { model.pieces = p.steps.count }
+        }
         model.links = open.isEmpty ? 0 : Links.all(in: open.map(\.text).joined(separator: "\n")).count
     }
 
@@ -382,14 +388,18 @@ private final class FirstClickView<Content: View>: NSHostingView<Content> {
         }
     }
 
-    /// Several items, each pasted where the user points. Without marks: from the selected item up to the newest, in the order they were copied.
+    /// Without marks: from the selected item up to the newest, in the order they were copied.
+    private func oneByOne(_ selected: ClipItem) -> [ClipItem] {
+        model.marks.order.isEmpty ? model.cards.filter { $0.createdAt >= selected.createdAt }.sorted { $0.createdAt < $1.createdAt } : subjects
+    }
+
+    /// Several items, or the pieces of one, each pasted where the user points.
     func queueSubjects() {
         guard machine.isOpen, machine.pane == .list, let selected = model.selected else { return }
-        let items = model.marks.order.isEmpty
-            ? model.cards.filter { $0.createdAt >= selected.createdAt }.sorted { $0.createdAt < $1.createdAt } : subjects
+        let items = oneByOne(selected), pieces = builder.pieces(items)
         dismiss()
         Usage.shared.count(.queue)
-        queue.start(items)
+        if let pieces { queue.start(pieces, of: items[0]) } else { queue.start(items) }
     }
 
     // MARK: Windows

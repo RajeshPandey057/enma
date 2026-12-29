@@ -198,6 +198,10 @@ check("⌥Z goes back a part", "Acme Ltd") { opt(true); tap(6); tap(V); opt(fals
 check("the last part ends it", "jane@example.com") { opt(true); tap(V); opt(false) }
 wait(1); say(pb.string(forType: .string) == "Jane Doe\nAcme Ltd\njane@example.com", "and the whole contact is back on the clipboard")
 check("D starts with the first part", "Jane") { opt(true); tap(V); tap(D); opt(false) }
+copy("- `one`\n- **two**\n- three")
+check("R pastes a list item by item, without its marks", "one") { opt(true); tap(V); tap(15); opt(false); wait(0.3); doubleClick() }
+check("⌥S skips an item", "three") { opt(true); tap(1); tap(V); opt(false) }
+wait(1)
 copy("name"); copy("mail"); copy("phone")
 CGWarpMouseCursorPosition(home)
 setting("open-as = peek")

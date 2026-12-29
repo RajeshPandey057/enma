@@ -57,6 +57,18 @@ final class PartsTests: XCTestCase {
         XCTAssertEqual(steps("Name\tAge\nJane\t30\n"), ["Name=Jane", "Age=30"])
         XCTAssertNil(Parts.split("if a {\n\treturn b\n}", code: true))
     }
+    func testLists() {
+        XCTAssertEqual(steps("- `pandeyrajesh`\n- `rajesh.pandey.in`\n- `rajeshpandey.me`"), ["Item 1=pandeyrajesh", "Item 2=rajesh.pandey.in", "Item 3=rajeshpandey.me"])
+        XCTAssertEqual(steps("1. First\n2. **Second** one\n10) [Third](https://example.com)"), ["Item 1=First", "Item 2=Second one", "Item 3=Third"])
+        XCTAssertEqual(steps("- [ ] milk\n- [x] eggs"), ["Item 1=milk", "Item 2=eggs"])
+        XCTAssertEqual(steps("• snake_case_name\n• 2 * 3 * 4"), ["Item 1=snake_case_name", "Item 2=2 * 3 * 4"])
+        XCTAssertEqual(steps("**Friendly**\n- one\n  goes on\n  - inner\n\nMore\n- two"), ["Item 1=one goes on", "Item 2=inner", "Item 3=two"])
+        XCTAssertEqual(steps("- jane@acme.com\n- joe@acme.com"), ["Item 1=jane@acme.com", "Item 2=joe@acme.com"])
+        XCTAssertEqual(Parts.split("- one\n- ghp_" + String(repeating: "a1B2", count: 9))?.all.map(\.hidden), [false, true])
+        for s in ["Some text\nand more\n- one\n- two", "- only one", "```\n- a\n- b\n```", "one\ntwo\nthree"] { XCTAssertNil(Parts.split(s), s) }
+        XCTAssertEqual(Parts.lines("one\n\n  two \n")?.steps.map(\.value), ["one", "two"])
+        XCTAssertNil(Parts.lines("one"))
+    }
     func testContacts() {
         XCTAssertEqual(steps("Jane Doe\nSenior Engineer\nAcme Ltd\n+1 415 555 0132\njane@acme.com\n350 Fifth Avenue, New York, NY 10118"),
                        ["First name=Jane", "Last name=Doe", "Company=Acme Ltd", "Other line=Senior Engineer", "Email=jane@acme.com", "Phone=+1 415 555 0132", "Line 1=350 Fifth Avenue", "City=New York", "State=NY", "Postcode=10118"])

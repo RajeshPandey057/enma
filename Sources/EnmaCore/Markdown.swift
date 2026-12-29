@@ -56,6 +56,12 @@ public enum Markdown {
         return out
     }
 
+    /// One line without bold, code and link marks. What starts the line stays.
+    static func inline(_ source: String) -> String {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        return (try? AttributedString(markdown: source, options: options)).map { String($0.characters) } ?? source
+    }
+
     // MARK: Structure
 
     private struct Span { let text: String, style: InlinePresentationIntent, link: URL?; var breaks: Bool { style.contains(.softBreak) || style.contains(.lineBreak) } }

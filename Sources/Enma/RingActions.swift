@@ -216,6 +216,13 @@ struct RingAction {
         return read + split.map(RingAction.init) + (rest + facts(item)).map(RingAction.init)
     }
 
+    /// What R pastes one after another when only one text is chosen.
+    func pieces(_ items: [ClipItem]) -> [Part]? {
+        guard items.count == 1, let item = items.first, !item.sensitive, ![.image, .pdf, .file].contains(item.kind) else { return nil }
+        let s = text(item)
+        return (Parts.split(s, code: item.kind == .code) ?? Parts.lines(s)).map(\.steps).flatMap { $0.count > 1 ? $0 : nil }
+    }
+
     func snippetRows() -> [RingAction] {
         snippets.all.map { s in
             RingAction(s.name, preview: s.text) { .text(s.expanded(clipboard: NSPasteboard.general.string(forType: .string))) }
@@ -254,7 +261,7 @@ struct RingAction {
         }
         if items.count > 1 || first.kind != .color { add("Paste as plain text", joined) }
         if items.count == 1, let steps = Parts.split(text(first), code: first.kind == .code)?.steps, steps.count > 1 {
-            out.append(row("Paste part by part", "list.number", steps.map { $0.name.lowercased() }.joined(separator: ", ")) { .oneByOne(steps, first) })
+            out.append(row("Paste part by part", "list.number", steps[0].name == "Item 1" ? "\(steps.count) items, without the list marks" : steps.map { $0.name.lowercased() }.joined(separator: ", ")) { .oneByOne(steps, first) })
         }
         out += references(joined)
         // For code these matter more than changing its letters.
@@ -272,6 +279,9 @@ struct RingAction {
         let sample = joined.count > 2000 ? String(joined.prefix(300)) : joined
         for tool in Transforms.tools(for: joined) {
             out.append(RingAction(tool.title, preview: String(tool.apply(sample).prefix(300))) { .text(tool.apply(joined)) })
+        }
+        if first.kind != .code, let steps = pieces(items), steps[0].name == "Line 1" {
+            out.append(row("Paste line by line", "list.number", "\(steps.count) lines, one per field") { .oneByOne(steps, first) })
         }
         if !devFirst { out += dev }
         out += toolRows(items, joined) + typed(joined)

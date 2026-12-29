@@ -37,7 +37,36 @@ public struct Parts: Equatable, Sendable {
         if Classifier.isLink(s) { return nil }
         if let p = email(s) ?? phone(s) ?? amount(s) ?? date(s) ?? json(s) ?? settings(s) { return p }
         if code { return nil }
-        return table(text) ?? contact(s)
+        return table(text) ?? list(s) ?? contact(s)
+    }
+
+    /// Every line by itself. Only for someone who asks, because most text has lines.
+    public static func lines(_ text: String) -> Parts? {
+        guard text.utf8.count <= 5000 else { return nil }
+        return Parts("lines", numbered("Line", text.split(whereSeparator: \.isNewline).map { String($0).trimmed }.filter { !$0.isEmpty }))
+    }
+
+    // MARK: Lists
+
+    private static func numbered(_ name: String, _ values: [String]) -> [Part] {
+        values.enumerated().map { Part("\(name) \($0.offset + 1)", $0.element, hidden: !Secrets.kinds(in: $0.element).isEmpty) }
+    }
+
+    /// Bulleted, numbered and checkbox lists, without their marks. A heading above or between is left out.
+    private static func list(_ s: String) -> Parts? {
+        guard !s.contains("```"), !s.contains("~~~") else { return nil }
+        var items: [String] = [], others = 0, open = false
+        for raw in s.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init) {
+            let line = raw.trimmed
+            if line.isEmpty { open = false; continue }
+            if let m = Details.matches(#"^(?:[-*+•◦▪‣·–]|\d{1,3}[.)])\s+(?:\[[ xX]\]\s+)?(\S.*)$"#, line).first { items.append(m[1]); open = true }
+            // An indented line goes on with the item above it.
+            else if open, raw.first?.isWhitespace == true { items[items.count - 1] += " " + line }
+            else { others += 1; open = false }
+        }
+        // A page with a short list in it is not a list.
+        guard items.count > 1, items.count > others else { return nil }
+        return Parts("list", numbered("Item", items.map(Markdown.inline)))
     }
 
     // MARK: Links and settings
