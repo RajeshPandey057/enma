@@ -227,7 +227,7 @@ final class ToolPanel: NSPanel {
         guard let area = (NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main)?.visibleFrame else { return }
         let k = Look.now.scale, w = min(size.width * k, area.width - 40), h = min(size.height * k, area.height - 40)
         let p = ToolPanel(contentRect: NSRect(x: area.midX - w / 2, y: area.midY - h / 2 + area.height * 0.06, width: w, height: h), styleMask: [.borderless, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
-        p.level = .floating
+        p.level = Capture.level
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         p.isOpaque = false
         p.backgroundColor = .clear
@@ -235,7 +235,7 @@ final class ToolPanel: NSPanel {
         p.hidesOnDeactivate = false
         p.isMovableByWindowBackground = true
         p.isReleasedWhenClosed = false
-        p.sharingType = .none
+        p.sharingType = Capture.sharing
         p.minSize = NSSize(width: 420, height: 240)
         p.appearance = Look.now.appearance
         p.key = key

@@ -45,6 +45,7 @@ import SwiftUI
         store.prune(prefs.retention)
         monitor = ClipboardMonitor(store: store, prefs: prefs)
         let paster = Paster(store: store, monitor: monitor, prefs: prefs)
+        if scratch != nil, ProcessInfo.processInfo.environment["ENMA_FILMED"] != nil { Capture.sharing = .readOnly }
         if scratch != nil { paster.testDestination = ProcessInfo.processInfo.environment["ENMA_DESTINATION"].flatMap(Destination.init(rawValue:)) }
         let queue = CursorQueue(paster: paster)
         hotkeys.isQueueActive = { queue.isActive }

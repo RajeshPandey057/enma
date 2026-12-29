@@ -34,6 +34,7 @@ import SwiftUI
         let p = panel ?? makePanel()
         panel = p
         p.appearance = Look.now.appearance
+        p.setContentSize(QueueView.panel)
         follow()
         p.orderFrontRegardless()
         monitors = [
@@ -100,14 +101,14 @@ import SwiftUI
     }
 
     private func makePanel() -> NSPanel {
-        let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 388, height: 76), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let p = NSPanel(contentRect: NSRect(origin: .zero, size: QueueView.panel), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.level = .popUpMenu
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         p.isOpaque = false
         p.backgroundColor = .clear
         p.hidesOnDeactivate = false
         p.ignoresMouseEvents = true
-        p.sharingType = .none
+        p.sharingType = Capture.sharing
         let host = NSHostingView(rootView: QueueView(queue: self))
         host.sizingOptions = []
         p.contentView = host
@@ -116,6 +117,8 @@ import SwiftUI
 }
 
 struct QueueView: View {
+    /// Room for the keys at any text size.
+    static var panel: CGSize { CGSize(width: 380 * Look.now.scale + 8, height: 68 * Look.now.scale + 8) }
     @ObservedObject var queue: CursorQueue
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -139,7 +142,7 @@ struct QueueView: View {
         }
         .font(Ink.mono(11))
         .padding(8)
-        .frame(width: 380, height: 68)
+        .frame(width: 380 * Look.now.scale, height: 68 * Look.now.scale)
         .animation(.spring(response: 0.22, dampingFraction: 0.86), value: queue.index)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .modifier(GlassGround())

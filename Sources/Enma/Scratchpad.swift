@@ -193,7 +193,7 @@ import SwiftUI
 
     private func makePanel() -> PadPanel {
         let p = PadPanel(contentRect: NSRect(x: 0, y: 0, width: 600, height: 440), styleMask: [.borderless, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
-        p.level = .floating
+        p.level = Capture.level
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         p.isOpaque = false
         p.backgroundColor = .clear
@@ -201,7 +201,7 @@ import SwiftUI
         p.hidesOnDeactivate = false
         p.isMovableByWindowBackground = true
         p.minSize = NSSize(width: 380, height: 220)
-        p.sharingType = .none
+        p.sharingType = Capture.sharing
         let view = PadTextView.make(self)
         editor = view
         view.show(text)

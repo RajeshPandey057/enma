@@ -426,12 +426,12 @@ private final class FirstClickView<Content: View>: NSHostingView<Content> {
         p.isOpaque = false
         p.backgroundColor = .clear
         p.appearance = Look.now.appearance
-        p.level = .floating
+        p.level = Capture.level
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         p.hidesOnDeactivate = false
         p.becomesKeyOnlyIfNeeded = true
         p.isReleasedWhenClosed = false
-        p.sharingType = .none
+        p.sharingType = Capture.sharing
         p.minSize = NSSize(width: 260, height: 180)
         let host = NSHostingView(rootView: view)
         host.sizingOptions = []
@@ -537,7 +537,7 @@ private final class FirstClickView<Content: View>: NSHostingView<Content> {
         p.hasShadow = false
         p.hidesOnDeactivate = false
         // Keeps clipboard contents out of screen sharing and recordings.
-        p.sharingType = .none
+        p.sharingType = Capture.sharing
         let host = FirstClickView(rootView: RingStage(model: model))
         host.sizingOptions = []
         p.contentView = host
