@@ -1,0 +1,55 @@
+<img src="design/icon.png" width="96" alt="">
+
+# Enma
+
+A clipboard manager for the Mac that you use from the keyboard. Hold ⌥, tap V until you reach the copy you want, let go. It pastes.
+
+I made it because I want to stay on the keyboard. Small things kept sending me to another app or to the mouse: changing the case of a word, sorting a few lines, reading what is inside a token, filling in a form field by field. Now each of them is one or two keys away from the paste.
+
+It is a fast, ordinary clipboard manager first. The rest is there when you want it.
+
+## Some of what it does
+
+Keep ⌥ down and press:
+
+| Key | What happens |
+|---|---|
+| V | the next copy, and ⇧V for the one before |
+| D | look inside: login tokens, Unix times, Base64, addresses, contacts, file paths |
+| X | change it: case, sorting, sums, JSON, encoding, or paste it part by part |
+| R | paste several copies, one per field |
+| \| | run a shell command on it |
+| F | search |
+| N | add it to the scratchpad, a Markdown file |
+| ? | every other key |
+
+- Pastes fit the app they land in. Tab gives exactly what you copied.
+- Passwords are kept, always hidden, and need Touch ID to be shown.
+- API keys inside longer text are left out of a paste, unless you press U.
+- Settings are one text file, `~/.config/enma/config`. Any Ghostty theme works.
+
+## Privacy
+
+Your history stays on your Mac, encrypted, with the key in your Keychain. There is no account and no server of mine for it. Usage counting is in [Usage.swift](Sources/Enma/Usage.swift), and does nothing in a build without a PostHog key.
+
+## Build it
+
+You need macOS 14 or later, an Apple silicon Mac and Xcode.
+
+```
+swift test
+./scripts/build.sh
+open build/Enma.app
+```
+
+macOS asks for Accessibility access, because Enma listens for ⌥V and pastes for you.
+
+## Bugs and ideas
+
+Please open an issue. Never paste a real password or key into one.
+
+I am not taking code from others yet. A paid iPhone app that shares `EnmaCore` is planned, and I need to own what goes into it.
+
+## Licence
+
+[GPL-3.0](LICENSE). The name Enma and the icon are not covered by it. Work by others is listed in [THIRD_PARTY.md](THIRD_PARTY.md).

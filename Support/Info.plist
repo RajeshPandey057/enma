@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>dev.rajeshpandey.enma</string>
+<key>CFBundleName</key><string>Enma</string>
+<key>CFBundleExecutable</key><string>Enma</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
+<key>CFBundleIconName</key><string>AppIcon</string>
+<key>NSAppleEventsUsageDescription</key><string>Lets Enma see which folder and coding agent your terminal is showing, and open new tabs in it. Also checks that a shortcut you pick takes input.</string>
+<key>LSUIElement</key><true/>
+<key>EnmaIssues</key><string>https://github.com/RajeshPandey057/enma/issues/new</string>
+</dict></plist>
