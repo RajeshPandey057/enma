@@ -17,7 +17,7 @@ Keep ⌥ down and press:
 | V | the next copy, and ⇧V for the one before |
 | D | look inside: login tokens, Unix times, Base64, addresses, contacts, file paths |
 | X | change it: case, sorting, sums, JSON, encoding, or paste it part by part. Pictures become WebP, videos a smaller MP4 or a GIF |
-| R | paste several copies, one per field |
+| R | paste several copies, or the items of a copied list, one per field |
 | \| | run a shell command on it |
 | F | search |
 | N | add it to the scratchpad, a Markdown file |
