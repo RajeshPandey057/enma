@@ -72,6 +72,31 @@ public final class HistoryStore {
         onChange?()
     }
 
+    /// Adds history from another app at its own dates, and says how many items are new and kept.
+    /// Anything already here stays as it is, except that a pin is taken over.
+    public func merge(_ found: [MaccyImport.Found], _ rule: Retention, now: Date = Date()) -> (new: Int, kept: Int) {
+        var have = Dictionary(items.map { ($0.fingerprint, $0.id) }, uniquingKeysWith: { a, _ in a }), added = Set<UUID>()
+        for f in found {
+            if let id = have[f.item.fingerprint] {
+                if f.item.pinned, let i = items.firstIndex(where: { $0.id == id }), !items[i].pinned { items[i].pinned = true; if !added.contains(id) { writeMeta(items[i]) } }
+                continue
+            }
+            have[f.item.fingerprint] = f.item.id
+            added.insert(f.item.id)
+            items.append(f.item)
+        }
+        items.sort { $0.createdAt > $1.createdAt }
+        // Before anything is written, so what is too old never reaches the disk.
+        let keep = Set(items.map(\.id)).subtracting(expired(rule, now: now)).intersection(added)
+        items.removeAll { added.contains($0.id) && !keep.contains($0.id) }
+        for f in found where keep.contains(f.item.id) {
+            write(name: "\(f.item.id).data") { try PropertyListEncoder.binary.encode(f.payload) }
+            if let i = items.first(where: { $0.id == f.item.id }) { writeMeta(i) }
+        }
+        onChange?()
+        return (added.count, keep.count)
+    }
+
     /// Added a moment after the copy, because the editor has to be asked.
     public func setOrigin(_ id: UUID, language: String?, file: String?, line: Int?) {
         guard let i = items.firstIndex(where: { $0.id == id }), !items[i].sensitive, items[i].kind != .file else { return }
@@ -169,7 +194,12 @@ public final class HistoryStore {
     public func prune(_ rule: Retention, now: Date = Date()) {
         var doomed = Set(deleted.filter { now.timeIntervalSince($0.at) > Self.undoWindow }.map(\.item.id))
         deleted.removeAll { doomed.contains($0.item.id) }
-        var kept = 0, bytes = 0
+        doomed.formUnion(expired(rule, now: now))
+        delete(doomed)
+    }
+
+    private func expired(_ rule: Retention, now: Date) -> Set<UUID> {
+        var doomed = Set<UUID>(), kept = 0, bytes = 0
         for item in items where !item.pinned {
             let age = now.timeIntervalSince(item.createdAt)
             let expired = rule.maxAge.map { age > $0 } ?? false
@@ -178,7 +208,7 @@ public final class HistoryStore {
             let full = kept > 0 && bytes + item.byteCount > rule.maxBytes
             if expired || secretExpired || full || kept >= rule.maxItems { doomed.insert(item.id) } else { kept += 1; bytes += item.byteCount }
         }
-        delete(doomed)
+        return doomed
     }
 
     public func flush() { queue.sync {} }

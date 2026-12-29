@@ -88,3 +88,74 @@ final class UndoTests: XCTestCase {
         XCTAssertEqual(try files().filter { $0.contains("unreadable") }.count, 1)
     }
 }
+
+final class MaccyImportTests: XCTestCase {
+    private var dir: URL!
+    override func setUpWithError() throws {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("enma-maccy-\(UUID())")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+    override func tearDown() { try? FileManager.default.removeItem(at: dir) }
+
+    private func read(_ file: URL, limit: Int = 500) throws -> [MaccyImport.Found] {
+        try MaccyImport.read([file], limit: limit, detectSecrets: true, keepPasswords: true, passwordApps: ["com.bitwarden.desktop"]) { $0 == "com.apple.Safari" ? "Safari" : nil }
+    }
+    private func hex(_ s: String) -> String { "X'" + s.utf8.map { String(format: "%02x", $0) }.joined() + "'" }
+
+    /// The tables as Core Data lays them out for Maccy's two kinds of record.
+    private func sample(now: Date) throws -> URL {
+        let file = dir.appendingPathComponent("Storage.sqlite")
+        func ago(_ days: Double) -> Double { now.timeIntervalSinceReferenceDate - days * 86_400 }
+        let sql = """
+        PRAGMA journal_mode=WAL;
+        CREATE TABLE ZHISTORYITEM (Z_PK INTEGER PRIMARY KEY, ZLASTCOPIEDAT TIMESTAMP, ZAPPLICATION VARCHAR, ZPIN VARCHAR, ZTITLE VARCHAR);
+        CREATE TABLE ZHISTORYITEMCONTENT (Z_PK INTEGER PRIMARY KEY, ZITEM INTEGER, ZTYPE VARCHAR, ZVALUE BLOB);
+        INSERT INTO ZHISTORYITEM VALUES (1,\(ago(1)),'com.apple.Safari',NULL,'a'),(2,\(ago(90)),NULL,'b','b'),(3,\(ago(30)),NULL,NULL,'c'),(4,\(ago(0.1)),'com.bitwarden.desktop',NULL,'d'),(5,\(ago(2)),NULL,NULL,'e'),(6,\(ago(3)),NULL,NULL,'f');
+        INSERT INTO ZHISTORYITEMCONTENT VALUES (1,1,'public.utf8-plain-text',\(hex("from safari"))),(2,1,'public.html',\(hex("<b>from safari</b>"))),
+          (3,2,'public.utf8-plain-text',\(hex("pinned"))),(4,3,'public.utf8-plain-text',\(hex("a month old"))),(5,4,'public.utf8-plain-text',\(hex("plainword"))),
+          (6,5,'public.file-url',\(hex("file:///tmp/a%20b.txt"))),(7,5,'public.file-url',\(hex("file:///tmp/c.txt"))),(8,6,'public.utf8-plain-text',NULL);
+        """
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3"); p.arguments = [file.path, sql]; p.standardOutput = Pipe()
+        try p.run(); p.waitUntilExit(); XCTAssertEqual(p.terminationStatus, 0)
+        return file
+    }
+
+    func testReadsCopiesPinsFilesAndPasswords() throws {
+        let found = try read(sample(now: Date()))
+        XCTAssertEqual(found.map(\.item.title), ["plainword", "from safari", "a b.txt + 1 more", "a month old", "pinned"], "the empty one is skipped")
+        XCTAssertEqual(found.map(\.item.pinned), [false, false, false, false, true])
+        XCTAssertEqual(found[0].item.password, true); XCTAssertTrue(found[0].item.sensitive)
+        XCTAssertEqual(found[1].item.sourceName, "Safari"); XCTAssertNotNil(found[1].payload.first(PasteType.html))
+        XCTAssertEqual(found[2].item.filePaths, ["/tmp/a b.txt", "/tmp/c.txt"])
+        XCTAssertEqual(try read(sample2(), limit: 1).map(\.item.title), ["plainword", "pinned"], "pins are not counted")
+    }
+    private func sample2() -> URL { dir.appendingPathComponent("Storage.sqlite") }
+
+    func testMergeKeepsWhatIsHereAndDropsWhatIsTooOld() throws {
+        let now = Date(), h = dir.appendingPathComponent("h"), vault = Vault(key: SymmetricKey(size: .bits256))
+        let store = try HistoryStore(directory: h, vault: vault), found = try read(sample(now: now)), week = Retention(maxAge: 7 * 86_400)
+        store.add(ClipItem(createdAt: now, kind: .text, title: "from safari", sourceName: "Mine", fingerprint: ClipReader.text("from safari").fingerprint), payload: ClipReader.text("from safari"))
+        let first = store.merge(found, week, now: now)
+        XCTAssertEqual(first.new, 4); XCTAssertEqual(first.kept, 3)
+        XCTAssertEqual(store.items.map(\.title), ["from safari", "plainword", "a b.txt + 1 more", "pinned"])
+        XCTAssertEqual(store.items[0].sourceName, "Mine")
+        let again = store.merge(found, Retention(), now: now)
+        XCTAssertEqual(again.new, 1); XCTAssertEqual(again.kept, 1)
+        store.flush()
+        let reopened = try HistoryStore(directory: h, vault: vault)
+        XCTAssertEqual(reopened.items.count, 5)
+        XCTAssertEqual(reopened.payload(for: reopened.items[1].id)?.string, "plainword")
+    }
+
+    func testProblemsAreNamed() throws {
+        XCTAssertThrowsError(try read(dir.appendingPathComponent("none"))) { XCTAssertEqual($0 as? MaccyImport.Problem, .missing) }
+        let bad = dir.appendingPathComponent("bad"); try Data("not a database".utf8).write(to: bad)
+        XCTAssertThrowsError(try read(bad)) { XCTAssertEqual($0 as? MaccyImport.Problem, .unreadable) }
+    }
+
+    /// A file made by SwiftData itself, given only when checking by hand.
+    func testRealFile() throws {
+        guard let f = ProcessInfo.processInfo.environment["ENMA_MACCY"] else { throw XCTSkip("no sample") }
+        XCTAssertEqual(try read(URL(fileURLWithPath: f)).map(\.item.title), ["two", "one"])
+    }
+}

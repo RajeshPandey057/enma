@@ -35,6 +35,7 @@ import SwiftUI
         return (chosen.isEmpty ? standard : URL(fileURLWithPath: (chosen as NSString).expandingTildeInPath)).resolvingSymlinksInPath()
     }
     var isFocused: Bool { panel?.isKeyWindow == true }
+    var isShown: Bool { panel?.isVisible == true }
 
     // MARK: File
 

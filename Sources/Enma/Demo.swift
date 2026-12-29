@@ -185,7 +185,7 @@ import SwiftUI
             for page in SettingsView.Page.allCases where wanted("settings-\(page.rawValue)") {
                 let size = SettingsView.size
                 let w = window(NSRect(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2, width: size.width, height: size.height),
-                               NSHostingView(rootView: SettingsView(prefs: prefs, snippets: snippets, clear: {}, quit: {}, page: page)), dark)
+                               NSHostingView(rootView: SettingsView(prefs: prefs, snippets: snippets, updater: Updater(), canUpdate: true, installUpdate: {}, clear: {}, importMaccy: { "" }, quit: {}, page: page)), dark)
                 w.orderFrontRegardless()
                 RunLoop.main.run(until: Date().addingTimeInterval(1))
                 capture("settings-\(page.rawValue)", only: w.windowNumber)

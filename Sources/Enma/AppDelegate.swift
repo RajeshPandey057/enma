@@ -16,6 +16,7 @@ import SwiftUI
     private var statusMenu: NSMenu?
     private var screenshots: ScreenshotWatcher?
     private var settings: NSWindow?
+    private let updater = Updater()
     private var warnedAboutWrites = false
 
     init(scratch: URL? = nil) {
@@ -100,11 +101,28 @@ import SwiftUI
             MainActor.assumeIsolated {
                 TempFiles.clean(olderThan: 3600)
                 Task { await Usage.shared.sendIfDue() }
+                self?.keepUpToDate()
                 guard let self, !self.ring.isOpen else { return }
                 self.store.prune(self.prefs.retention)
             }
         }
         tidy.tolerance = 60
+    }
+
+    /// The swap restarts Enma, so it waits until nothing is open or half done and nobody has touched the Mac for ten minutes.
+    private func keepUpToDate() {
+        guard scratch == nil, Updater.isPossible, prefs.autoUpdate else { return }
+        Task { await updater.checkIfDue() }
+        let away = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+        guard case .ready = updater.state, away > 600, !ring.isOpen, !hotkeys.isQueueActive(), !pad.isShown, settings == nil, !prefs.paused else { return }
+        installUpdate()
+    }
+
+    @objc private func installUpdate() {
+        guard !CommandTools.shared.isBusy else { return }
+        pad.save()
+        store.flush()
+        if updater.install() { updater.relaunch() } else { openSettings() }
     }
 
     /// With no menu bar icon, opening the app again is the way back to Settings.
@@ -157,6 +175,7 @@ import SwiftUI
         add(hotkeys.isRunning ? "Hold \(KeyCombo.open.modifiers) and tap \(KeyCombo.open.name.uppercased()) to open" : "\(KeyCombo.open.label) needs Accessibility access", hotkeys.isRunning ? nil : #selector(openSettings))
         add("Scratchpad" + (KeyCombo(prefs.scratchpadKey).map { "  \($0.label)" } ?? ""), #selector(openPad))
         menu.addItem(.separator())
+        if case .ready(let v) = updater.state { add("Install Enma \(v) and Reopen", #selector(installUpdate)) }
         add(prefs.paused ? "Resume Capture  (⌥ click)" : "Pause Capture  (⌥ click)", #selector(togglePause))
         add("Clear History…", #selector(clear))
         add("Settings…", #selector(openSettings), ",")
@@ -210,6 +229,29 @@ import SwiftUI
         if a.runModal() == .alertFirstButtonReturn { store.clear(keepPinned: true) }
     }
 
+    private func importMaccy() async -> String {
+        // Reading and turning pictures into PNG can take a few seconds.
+        let limit = prefs.maxItems, detect = prefs.detectSecrets, keep = prefs.keepPasswords
+        let result = await Task.detached(priority: .userInitiated) {
+            Result { try MaccyImport.read(limit: limit, detectSecrets: detect, keepPasswords: keep, passwordApps: Preferences.passwordApps) { id in
+                NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map { (FileManager.default.displayName(atPath: $0.path) as NSString).deletingPathExtension }
+            } }
+        }.value
+        switch result {
+        case .failure(let e): return e.localizedDescription
+        case .success(let found):
+            let r = store.merge(found, prefs.retention)
+            indexer.run()
+            return Self.importReport(new: r.new, kept: r.kept)
+        }
+    }
+
+    static func importReport(new: Int, kept: Int) -> String {
+        if new == 0 { return "Nothing new to import." }
+        let left = new - kept, done = "Imported \(kept) \(kept == 1 ? "item" : "items")."
+        return left == 0 ? done : done + " \(left) \(left == 1 ? "is" : "are") older than Enma keeps, or over its limit. To get \(left == 1 ? "it" : "them") too, raise Keep or Delete after, and import again."
+    }
+
     @objc private func openSettings() {
         if settings == nil {
             let w = NSWindow(contentRect: NSRect(origin: .zero, size: SettingsView.size), styleMask: [.titled, .closable, .fullSizeContentView],
@@ -222,7 +264,7 @@ import SwiftUI
             w.backgroundColor = .clear
             w.isReleasedWhenClosed = false
             let host = NSHostingView(rootView: SettingsView(
-                prefs: prefs, snippets: snippets, clear: { [weak self] in self?.clear() }, quit: { NSApp.terminate(nil) }))
+                prefs: prefs, snippets: snippets, updater: updater, installUpdate: { [weak self] in self?.installUpdate() }, clear: { [weak self] in self?.clear() }, importMaccy: { [weak self] in await self?.importMaccy() ?? "" }, quit: { NSApp.terminate(nil) }))
             // Otherwise the hidden title bar adds its height and leaves an empty strip below.
             host.safeAreaRegions = []
             w.contentView = host

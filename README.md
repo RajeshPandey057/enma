@@ -32,6 +32,18 @@ Keep ⌥ down and press:
 
 Your history stays on your Mac, encrypted, with the key in your Keychain. There is no account and no server of mine for it. Enma asks before it counts which features you use, and never counts what you copy. The code is in [Usage.swift](Sources/Enma/Usage.swift). A build you make yourself sends nothing.
 
+Once a day it looks on GitHub for a new version. A download is used only when it carries the same developer signature as the copy you run. One switch turns this off.
+
+## Install
+
+The first release is on its way. After that:
+
+```
+brew install rajeshpandey057/tap/enma
+```
+
+Coming from Maccy? Settings, history, has a button that brings over your copies and pins.
+
 ## Build it
 
 You need macOS 14 or later, an Apple silicon Mac and Xcode.

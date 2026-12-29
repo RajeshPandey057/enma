@@ -6,28 +6,37 @@ public enum ClipReader {
 
     public static func read(_ pb: NSPasteboard, sourceName: String? = nil, sourceBundleID: String? = nil,
                             detectSecrets: Bool = true, keepPasswords: Bool = true, fromPasswordApp: Bool = false) -> (ClipItem, ClipPayload)? {
-        let types = Set((pb.types ?? []).map(\.rawValue))
+        read((pb.pasteboardItems ?? []).map { item in
+            let has = Set(item.types)
+            return { has.contains(.init($0)) ? item.data(forType: .init($0)) : nil }
+        }, types: Set((pb.types ?? []).map(\.rawValue)), sourceName: sourceName, sourceBundleID: sourceBundleID,
+             detectSecrets: detectSecrets, keepPasswords: keepPasswords, fromPasswordApp: fromPasswordApp)
+    }
+
+    /// The same for contents from elsewhere. Each entry gives its data for a type, and is asked only for the types that are needed.
+    static func read(_ entries: [(String) -> Data?], types: Set<String>, sourceName: String?, sourceBundleID: String?,
+                     detectSecrets: Bool, keepPasswords: Bool, fromPasswordApp: Bool) -> (ClipItem, ClipPayload)? {
         guard types.isDisjoint(with: PasteType.passing) else { return nil }
         let password = fromPasswordApp || !types.isDisjoint(with: PasteType.passwordMarkers)
         guard keepPasswords || !password else { return nil }
 
         var total = 0
         var raw: [[String: Data]] = []
-        for item in pb.pasteboardItems ?? [] {
+        for data in entries {
             var entry: [String: Data] = [:]
             // Files are kept as their real path only. Finder also offers icon pictures, and storing
             // those, or the file itself, would grow the history for nothing.
-            if let data = item.data(forType: .init(PasteType.fileURL)), let url = URL(dataRepresentation: data, relativeTo: nil) {
+            if let address = data(PasteType.fileURL), let url = URL(dataRepresentation: address, relativeTo: nil) {
                 // Finder may give a "/.file/id=…" reference, which is useless as text.
-                let real = (NSURL(dataRepresentation: data, relativeTo: nil).filePathURL ?? url).standardizedFileURL
+                let real = (NSURL(dataRepresentation: address, relativeTo: nil).filePathURL ?? url).standardizedFileURL
                 raw.append([PasteType.fileURL: real.dataRepresentation])
                 continue
             }
-            for type in PasteType.captured where item.types.contains(.init(type)) {
+            for type in PasteType.captured {
                 // PNG is preferred; TIFF copies of the same picture are far larger.
                 let converted = type == PasteType.tiff || PasteType.photos.contains(type)
                 if converted, entry[PasteType.png] != nil { continue }
-                guard let data = item.data(forType: .init(type)), !data.isEmpty else { continue }
+                guard let data = data(type), !data.isEmpty else { continue }
                 if converted, let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) {
                     entry[PasteType.png] = png
                 } else if !PasteType.photos.contains(type) {
@@ -47,8 +56,8 @@ public enum ClipReader {
             payload.items[0][PasteType.concealed] = Data()
         }
         if !item.sensitive, item.kind != .file {
-            item.page = Origin.page(pb.data(forType: .init(Origin.pageType)))
-            item.language = Origin.language(pb.data(forType: .init(Origin.customType)))
+            item.page = Origin.page(entries.lazy.compactMap { $0(Origin.pageType) }.first)
+            item.language = Origin.language(entries.lazy.compactMap { $0(Origin.customType) }.first)
             // The editor knows better than a guess from the text. A single word stays text.
             if let l = item.language, !["plaintext", "markdown"].contains(l), item.kind == .text, item.text.contains(where: \.isWhitespace) { item.kind = .code }
         }

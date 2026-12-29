@@ -41,6 +41,8 @@ import EnmaCore
     /// Empty keeps the page in Enma's own folder.
     @Published var scratchpadFile = "" { didSet { put("scratchpad-file", scratchpadFile) } }
     @Published var scratchpadVim = false { didSet { put("scratchpad-vim", "\(scratchpadVim)") } }
+    /// Gets and installs new versions without asking.
+    @Published var autoUpdate = true { didSet { put("auto-update", "\(autoUpdate)") } }
     @Published var showMenuIcon = true { didSet { put("menu-bar-icon", "\(showMenuIcon)") } }
     @Published var look = Look() {
         didSet {
@@ -54,7 +56,7 @@ import EnmaCore
     @Published var paused = false
 
     /// Everything copied in these is treated as a password, even without a mark.
-    static let passwordApps: Set<String> = ["com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop",
+    nonisolated static let passwordApps: Set<String> = ["com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop",
                                   "com.apple.Passwords", "com.apple.keychainaccess", "com.dashlane.dashlanephonefinal",
                                   "org.keepassxc.keepassxc"]
 
@@ -145,6 +147,7 @@ import EnmaCore
             return nil
         }
         showMenuIcon = flag("menu-bar-icon", true)
+        autoUpdate = flag("auto-update", true)
         openKey = read("open-key", "option+v", "a key such as option+v or command+v, and not one the list uses") { KeyCombo(opening: $0) != nil ? $0 : nil }
         KeyCombo.open = KeyCombo(opening: openKey)!
         scratchpadKey = read("scratchpad-key", "control+option+n", "a key such as control+option+n, not the one that opens the list, or none") { $0 == "none" ? "" : KeyCombo($0).map { $0 != .open } == true ? $0 : nil }
@@ -270,6 +273,7 @@ import EnmaCore
 
     # Other
     # menu-bar-icon = true
+    # auto-update = true        gets new versions from GitHub, and installs them while you are away from the Mac
 
     """
 }

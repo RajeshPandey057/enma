@@ -27,9 +27,15 @@ struct SettingsView: View {
     @ObservedObject var prefs: Preferences
     @ObservedObject var snippets: SnippetStore
     @ObservedObject private var usage = Usage.shared
+    @ObservedObject var updater: Updater
+    var canUpdate = Updater.isPossible
+    let installUpdate: () -> Void
     let clear: () -> Void
+    let importMaccy: () async -> String
     let quit: () -> Void
     @State var page = Page.general
+    @State private var importNote: String?
+    @State private var importing = false
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var editing: UUID?
     @State private var trusted = AXIsProcessTrusted()
@@ -159,7 +165,31 @@ struct SettingsView: View {
         toggle("Vim in the scratchpad", "It opens in normal mode. Press i to write, and :q to close.", $prefs.scratchpadVim)
         toggle("Copy new screenshots", "Each screenshot goes on the clipboard. The file stays where macOS saved it.", $prefs.copyScreenshots)
         toggle("Menu bar icon", "Without it, open Enma again to return here.", $prefs.showMenuIcon)
+        if canUpdate { updates }
         config
+    }
+
+    private var updateNote: String {
+        switch updater.state {
+        case .idle: prefs.autoUpdate ? "Looks on GitHub once a day, and installs while you are away from the Mac." : "Off, Enma only looks when you ask."
+        case .checking: "Looking…"
+        case .current: "This is the newest version."
+        case .downloading(let v): "Getting \(v)…"
+        case .ready(let v): "Enma \(v) is ready. Installing reopens Enma, which takes a second."
+        case .failed(let why): why
+        }
+    }
+
+    @ViewBuilder private var updates: some View {
+        toggle("Update by itself", updateNote, $prefs.autoUpdate)
+        row("New version") {
+            HStack(spacing: 8) {
+                if case .failed = updater.state { Button("open download page") { NSWorkspace.shared.open(Updater.page) }.buttonStyle(GlassButton()) }
+                if case .ready = updater.state { Button("install and reopen", action: installUpdate).buttonStyle(GlassButton(prominent: true)) } else {
+                    Button("look now") { Task { await updater.check() } }.buttonStyle(GlassButton())
+                }
+            }
+        }
     }
 
     @ViewBuilder private var config: some View {
@@ -226,6 +256,15 @@ struct SettingsView: View {
         row("Keep", "Pinned items are always kept. The rest take up to \(prefs.maxMegabytes) MB.") { Choices(options: [(100, "100"), (250, "250"), (500, "500"), (1000, "1000")], value: $prefs.maxItems) }
         row("Delete after") { Choices(options: [(1, "1d"), (7, "7d"), (30, "30d"), (90, "90d"), (0, "never")], value: $prefs.maxDays) }
         toggle("Read text in images", "Lets search find words inside pictures. Runs on this Mac.", $prefs.readImages)
+        if NSWorkspace.shared.urlForApplication(withBundleIdentifier: MaccyImport.bundleID) != nil || importNote != nil {
+            row("Import from Maccy", importNote ?? "Brings its copies and pins here. Maccy keeps its own. macOS asks first.") {
+                Button(importing ? "importing…" : "import") {
+                    importing = true
+                    Task { importNote = await importMaccy(); importing = false }
+                }
+                .buttonStyle(GlassButton()).disabled(importing)
+            }
+        }
         row("Clear history", "Pinned items stay. This cannot be undone.") { Button("clear…", action: clear).buttonStyle(GlassButton(danger: true)) }
     }
 

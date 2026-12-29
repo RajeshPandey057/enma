@@ -610,3 +610,80 @@ final class ContactTests: XCTestCase {
         XCTAssertNil(Contact.issue(at: nil, about: "")); XCTAssertNil(Contact.web("")); XCTAssertNil(Contact.web("http://example.com"))
     }
 }
+
+@MainActor final class UpdaterTests: XCTestCase {
+    private var dir: URL!
+    override func setUp() async throws {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("enma-update-tests-\(UUID())")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+    override func tearDown() async throws { try? FileManager.default.removeItem(at: dir) }
+
+    private func app(_ name: String, _ version: String) throws -> URL {
+        let u = dir.appendingPathComponent("\(name)/Enma.app"), c = u.appendingPathComponent("Contents")
+        try FileManager.default.createDirectory(at: c, withIntermediateDirectories: true)
+        try (["CFBundleShortVersionString": version] as NSDictionary).write(to: c.appendingPathComponent("Info.plist"))
+        return u
+    }
+    private func version(_ app: URL) -> String? { NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))?["CFBundleShortVersionString"] as? String }
+    private func feed(_ v: String) -> Data {
+        Data(#"{"tag_name":"v\#(v)","draft":false,"prerelease":false,"assets":[{"name":"Enma.zip","browser_download_url":"https://github.com/RajeshPandey057/enma/releases/download/v\#(v)/Enma.zip"}]}"#.utf8)
+    }
+    private func updater(_ old: URL, says: String, has: String, trusted: @escaping (URL, URL) -> Bool = { _, _ in true }) throws -> Updater {
+        let new = try app("new", has), zip = dir.appendingPathComponent("Enma.zip")
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto"); p.arguments = ["-c", "-k", "--keepParent", new.path, zip.path]
+        try p.run(); p.waitUntilExit()
+        return Updater(app: old, version: "0.1.0", fetch: { [feed] _ in feed(says) }, download: { _ in zip }, trusted: trusted)
+    }
+
+    func testNewVersionReplacesTheOldOne() async throws {
+        let old = try app("old", "0.1.0"), u = try updater(old, says: "0.2.0", has: "0.2.0")
+        await u.checkIfDue(); XCTAssertEqual(u.state, .ready("0.2.0")); XCTAssertEqual(version(old), "0.1.0", "nothing changes before the install")
+        XCTAssertTrue(u.install()); XCTAssertEqual(version(old), "0.2.0"); XCTAssertFalse(u.install())
+    }
+    func testBadDownloadsAreThrownAway() async throws {
+        let old = try app("old", "0.1.0")
+        let stranger = try updater(old, says: "0.2.0", has: "0.2.0", trusted: { _, _ in false })
+        await stranger.check(); XCTAssertEqual(stranger.state, .failed(Updater.Problem.stranger.rawValue)); XCTAssertFalse(stranger.install())
+        let mixed = try updater(old, says: "0.3.0", has: "0.2.0")
+        await mixed.check(); XCTAssertEqual(mixed.state, .failed(Updater.Problem.mixedUp.rawValue))
+        // Changed on the disk while it waited.
+        var fine = true
+        let later = try updater(old, says: "0.2.0", has: "0.2.0", trusted: { _, _ in fine })
+        await later.check(); fine = false; XCTAssertFalse(later.install())
+        XCTAssertEqual(version(old), "0.1.0")
+    }
+    func testChecksOnceADay() async throws {
+        let old = try app("old", "0.1.0"); var asked = 0, works = true
+        let u = Updater(app: old, version: "0.1.0", fetch: { [feed] _ in asked += 1; if !works { throw URLError(.timedOut) }; return feed("0.1.0") }, download: { $0 }, trusted: { _, _ in true })
+        let t = Date()
+        await u.checkIfDue(now: t); await u.checkIfDue(now: t + 80_000); XCTAssertEqual(asked, 1); XCTAssertEqual(u.state, .current)
+        works = false; await u.checkIfDue(now: t + 90_000); XCTAssertEqual(u.state, .failed("Could not reach GitHub."))
+        await u.checkIfDue(now: t + 91_000); await u.checkIfDue(now: t + 94_000); XCTAssertEqual(asked, 3)
+    }
+    func testVersionsAndReleases() {
+        for (a, b) in [("0.2", "0.1.9"), ("0.10.0", "0.9.0"), ("1.0", "0.9.9")] { XCTAssertTrue(Updater.isNewer(a, than: b)); XCTAssertFalse(Updater.isNewer(b, than: a)) }
+        for a in ["0.1", "0.1.0", "", "beta", "0.2-beta"] { XCTAssertFalse(Updater.isNewer(a, than: "0.1.0"), a) }
+        XCTAssertEqual(Updater.release(feed("0.2.0"))?.version, "0.2.0")
+        XCTAssertNil(Updater.release(Data(String(decoding: feed("0.2.0"), as: UTF8.self).replacingOccurrences(of: "RajeshPandey057/enma/releases", with: "other/enma/releases").utf8)))
+        XCTAssertNil(Updater.release(Data(String(decoding: feed("0.2.0"), as: UTF8.self).replacingOccurrences(of: #""draft":false"#, with: #""draft":true"#).utf8)))
+    }
+    /// With real signatures, from two of Apple's own apps.
+    func testOnlyTheSameSignedAppIsTrusted() throws {
+        let a = URL(fileURLWithPath: "/System/Applications/Calculator.app"), b = URL(fileURLWithPath: "/System/Applications/TextEdit.app")
+        XCTAssertTrue(Updater.sameDeveloper(a, a)); XCTAssertFalse(Updater.sameDeveloper(b, a))
+        // An exact copy is fine, one with an added file is not. macOS does not let its own apps be copied, so this one is signed here.
+        let own = try app("own", "1"), resources = own.appendingPathComponent("Contents/Resources")
+        try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
+        try (["CFBundleIdentifier": "dev.example.test", "CFBundleExecutable": "t", "CFBundlePackageType": "APPL"] as NSDictionary).write(to: own.appendingPathComponent("Contents/Info.plist"))
+        try FileManager.default.createDirectory(at: own.appendingPathComponent("Contents/MacOS"), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(atPath: "/usr/bin/true", toPath: own.path + "/Contents/MacOS/t")
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/codesign"); p.arguments = ["--force", "--sign", "-", own.path]; p.standardError = Pipe()
+        try p.run(); p.waitUntilExit()
+        let copy = dir.appendingPathComponent("copy.app")
+        try FileManager.default.copyItem(at: own, to: copy); XCTAssertTrue(Updater.sameDeveloper(copy, own))
+        XCTAssertNil(Updater.team(of: own), "a build without a developer never updates itself")
+        try Data("x".utf8).write(to: copy.appendingPathComponent("Contents/Resources/extra.txt")); XCTAssertFalse(Updater.sameDeveloper(copy, own))
+        XCTAssertFalse(Updater.sameDeveloper(try app("plain", "1"), a))
+    }
+}
