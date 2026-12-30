@@ -19,6 +19,8 @@ KEY="${ENMA_USAGE_KEY:-$(cat Support/usage-key 2>/dev/null || true)}"
 # The layered icon for macOS 26 and later, plus a flat one for older versions.
 xcrun actool design/AppIcon.icon --compile "$APP/Contents/Resources" --app-icon AppIcon --platform macosx \
   --minimum-deployment-target 14.0 --optimization space --output-partial-info-plist "$(mktemp)" --errors >/dev/null
+# actool can make nothing and still report success.
+for f in Assets.car AppIcon.icns; do [ -s "$APP/Contents/Resources/$f" ] || { echo "The icon is missing: $f." >&2; exit 1; }; done
 # Ad-hoc by default. Never pick a certificate automatically: it could be the wrong one.
 STAMP=--timestamp=none
 # Apple only notarizes an app with a trusted time in its signature.
