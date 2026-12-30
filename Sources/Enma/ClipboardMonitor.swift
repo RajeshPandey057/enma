@@ -127,6 +127,11 @@ enum ClipboardAccess {
     /// False once another app, or the user, has copied something newer.
     var isLastWriteOurs: Bool { pb.changeCount == seen }
 
+    /// True while the clipboard still holds this item exactly as another device sent it.
+    func stillHolds(_ item: ClipItem) -> Bool {
+        lastCaptured == item.id && pb.changeCount == seen && pb.types?.contains(.init(PasteType.remote)) == true
+    }
+
     var count: Int { pb.changeCount }
     /// Puts something new on the clipboard as if it had been copied, so it also enters the history.
     func offer(_ payload: ClipPayload) { ClipReader.write(payload, to: pb) }

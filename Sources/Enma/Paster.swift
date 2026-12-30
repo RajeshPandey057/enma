@@ -27,9 +27,22 @@ import EnmaCore
         item.kind == .file ? item.filePaths.joined(separator: "\n") : store.payload(for: item.id)?.string ?? item.text
     }
 
+    /// A photo from a phone is a file in a folder that macOS keeps closed to other apps. Only the app that gets the original paste may open it,
+    /// so it is pasted without writing the clipboard again, and is out of reach once something else was copied.
+    enum Loan { case none, here, gone }
+    func loan(_ items: [ClipItem]) -> Loan {
+        guard items.contains(where: { $0.kind == .file && $0.filePaths.contains { $0.contains("/shared-pasteboard/items/") && !FileManager.default.isReadableFile(atPath: $0) } }) else { return .none }
+        return items.count == 1 && monitor.stillHolds(items[0]) ? .here : .gone
+    }
+
     /// How the items would be fitted to the app in front, judged from the start of the text so it is quick enough for every key press.
     func note(for items: [ClipItem]) -> String? {
         guard let item = items.first, !items.contains(where: \.sensitive), items.count == 1 || items.allSatisfy({ $0.kind == .file }) else { return nil }
+        switch loan(items) {
+        case .here: return "as the phone sent it"
+        case .gone: return "gone, copy it on the phone again"
+        case .none: break
+        }
         let d = destination, name = isPadFocused() ? "scratchpad" : d == .claude ? "claude code" : d == .codex ? "codex" : front?.localizedName?.lowercased() ?? "here"
         if item.kind == .image, Self.takesPictures(d) { return "\(name): as a file" }
         return PasteFit.make(item.text, kind: item.kind, paths: items.flatMap(\.filePaths), language: item.language, for: d).map { "\(name): \($0.note)" }
@@ -46,6 +59,11 @@ import EnmaCore
         guard let first = items.first else { return [] }
         let hiding = hidingKeys ?? prefs.leaveOutKeys
         defer { store.notePaste(items.map(\.id), into: front?.localizedName) }
+        switch loan(items) {
+        case .here: deliver(nil); return []
+        case .gone: NSSound.beep(); return []
+        case .none: break
+        }
         guard let parts = parts(items, fitted: fitted ?? prefs.smartPaste, hidingKeys: hiding) else { NSSound.beep(); return [] }
         if items.count == 1, let original = store.payload(for: first.id), parts != [original] {
             // The original then goes back on the clipboard, so ⌘V still pastes exactly what was copied.
@@ -129,13 +147,14 @@ import EnmaCore
     }
 
     /// Stops if the user switches app part-way, leaving the current part on the clipboard.
-    func deliver(_ parts: [ClipPayload], to target: pid_t? = nil, then: (@MainActor () -> Void)? = nil) {
+    /// Without parts, it pastes what is on the clipboard already.
+    func deliver(_ parts: [ClipPayload]?, to target: pid_t? = nil, then: (@MainActor () -> Void)? = nil) {
         let target = target ?? front?.processIdentifier
         Task {
-            for (i, part) in parts.enumerated() {
+            for (i, part) in (parts.map { $0.map(Optional.some) } ?? [nil]).enumerated() {
                 // Apps read the clipboard a moment after ⌘V, so parts must not overwrite each other early.
                 if i > 0 { try? await Task.sleep(for: .milliseconds(350)) }
-                guard monitor.put(part) else { NSSound.beep(); return }
+                if let part, !monitor.put(part) { NSSound.beep(); return }
                 guard NSWorkspace.shared.frontmostApplication?.processIdentifier == target else { return }
                 // Gives the target app time to notice that ⌥ was released.
                 if i == 0 { try? await Task.sleep(for: .milliseconds(40)) }

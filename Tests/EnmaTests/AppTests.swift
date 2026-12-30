@@ -278,6 +278,23 @@ import XCTest
         }
     }
 
+    /// macOS keeps the folder with a phone's photo closed, so only the original paste can deliver it.
+    func testPhotoThatOnlyThePhoneCanGive() throws {
+        let (prefs, store, _) = try parts(), pb = NSPasteboard(name: .init("enma-loan-\(UUID())"))
+        defer { pb.releaseGlobally() }
+        let m = ClipboardMonitor(store: store, prefs: prefs, pasteboard: pb), paster = Paster(store: store, monitor: m, prefs: prefs)
+        let folder = dir.appendingPathComponent("shared-pasteboard/items/1"), photo = folder.appendingPathComponent("a.jpeg")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data([1]).write(to: photo); try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: photo.path)
+        let i = NSPasteboardItem(); i.setString(photo.absoluteString, forType: .fileURL); i.setData(Data(), forType: .init(PasteType.remote))
+        m.patience = 5; pb.clearContents(); pb.writeObjects([i]); m.poll()
+        let item = try XCTUnwrap(store.items.first)
+        XCTAssertEqual(item.kind, .file); XCTAssertEqual(paster.loan([item]), .here); XCTAssertEqual(paster.note(for: [item]), "as the phone sent it")
+        pb.clearContents(); pb.setString("something newer", forType: .string)
+        XCTAssertEqual(paster.loan([item]), .gone)
+        m.poll(); XCTAssertEqual(paster.loan([item]), .gone); XCTAssertEqual(paster.loan([store.items[0]]), .none)
+    }
+
     func testFilesAsFileOrPath() async throws {
         let (prefs, store, paster) = try parts(), paths = ["/tmp/My Plan.tar.gz", "/tmp/docs/Makefile"]
         let items = paths.map { ClipItem(kind: .file, title: $0, text: $0, filePaths: [$0]) }
