@@ -2,6 +2,7 @@ import Foundation
 
 /// Counts which features are used and sends the totals once a day, but only after the user said yes.
 /// The features are a fixed list, so nothing that was copied, typed or opened can end up in it.
+/// Counts are rounded and the random number changes every month, so nobody can be followed for long or told apart by an odd number.
 @MainActor final class Usage: ObservableObject {
     enum Feature: String, CaseIterable { case paste, tools, details, ai, snippets, search, preview, fit, queue, pad, note, command, example, trail }
 
@@ -31,7 +32,7 @@ import Foundation
     func answer(_ yes: Bool) {
         isOn = yes; isKnown = true
         // Turning it off also forgets the number and the counts, so turning it on later starts as someone new.
-        for k in ["usage-id", "usage-counts", "usage-day"] { defaults.removeObject(forKey: k) }
+        for k in ["usage-id", "usage-month", "usage-counts", "usage-day"] { defaults.removeObject(forKey: k) }
         defaults.set(yes, forKey: "usage")
     }
 
@@ -46,13 +47,20 @@ import Foundation
         if defaults.string(forKey: "usage-day") == nil { defaults.set(Self.day(now), forKey: "usage-day") }
     }
 
+    /// Down to 1, 2, 5, 10, 20, 50 and so on.
+    static func rounded(_ n: Int) -> Int {
+        var step = 1
+        while step * 10 <= n { step *= 10 }
+        return n >= step * 5 ? step * 5 : n >= step * 2 ? step * 2 : min(n, step)
+    }
+
     /// Exactly what is sent. Settings shows this same text.
     var message: [String: Any] {
         let v = ProcessInfo.processInfo.operatingSystemVersion
         var p: [String: Any] = ["product": "enma-mac", "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev", "macos": "\(v.majorVersion).\(v.minorVersion)",
                                 // No profile of a person, and no place worked out from the network address.
                                 "$process_person_profile": false, "$geoip_disable": true]
-        for (k, n) in counts { p["used_\(k)"] = n }
+        for (k, n) in counts { p["used_\(k)"] = Self.rounded(n) }
         return ["event": "day", "distinct_id": defaults.string(forKey: "usage-id") ?? "a random number", "properties": p]
     }
     var preview: String {
@@ -64,7 +72,10 @@ import Foundation
         guard let key, counting, !sending, let day = defaults.string(forKey: "usage-day"), day != Self.day(now), !counts.isEmpty else { return }
         sending = true
         defer { sending = false }
-        if defaults.string(forKey: "usage-id") == nil { defaults.set(UUID().uuidString.lowercased(), forKey: "usage-id") }
+        let month = String(day.prefix(7))
+        if defaults.string(forKey: "usage-id") == nil || defaults.string(forKey: "usage-month") != month {
+            defaults.set(UUID().uuidString.lowercased(), forKey: "usage-id"); defaults.set(month, forKey: "usage-month")
+        }
         var body = message
         body["api_key"] = key
         body["timestamp"] = day + "T12:00:00Z"

@@ -274,7 +274,7 @@ struct SettingsView: View {
         toggle("Touch ID to see a password", prefs.askToSee ? "Asked each time you choose See it. Without Touch ID, your Mac's password. Pasting never asks." : "See it shows a password at once.", $prefs.askToSee)
         toggle("Leave keys out of pastes", "When a key or password sits inside longer text. One copied by itself pastes as it is. Press u in the list to keep it.", $prefs.leaveOutKeys)
         if usage.isAvailable {
-            toggle("Share usage counts", "Which features you use and how often, once a day, under a random number. Never what you copy, or from where.", Binding(get: { usage.isOn }, set: { usage.answer($0) }))
+            toggle("Share usage counts", "Which features you use and roughly how often, once a day, under a random number that changes every month. Never what you copy, or from where.", Binding(get: { usage.isOn }, set: { usage.answer($0) }))
             if usage.isOn {
                 row("What is sent", usage.preview) { EmptyView() }
             }

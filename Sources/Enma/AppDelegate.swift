@@ -302,7 +302,7 @@ import SwiftUI
     static func usageQuestion() -> NSAlert {
         let a = NSAlert()
         a.messageText = "Share analytics?"
-        a.informativeText = "Once a day Enma would send which features you used and how often. It never sends what you copy, type or search.\n\nYou can change this in Settings, under privacy."
+        a.informativeText = "Once a day Enma would send which features you used and roughly how often. It never sends what you copy, type or search.\n\nYou can change this in Settings, under privacy."
         // Neither button is the highlighted one, so the choice is a free one.
         a.addButton(withTitle: "Allow").keyEquivalent = ""
         a.addButton(withTitle: "No thanks").keyEquivalent = "\u{1b}"

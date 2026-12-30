@@ -348,6 +348,16 @@ import XCTest
         XCTAssertEqual(Set(p.keys), ["product", "version", "macos", "$process_person_profile", "$geoip_disable", "used_paste", "used_tools"])
         XCTAssertEqual(p["used_paste"] as? Int, 2)
         XCTAssertTrue(make().isOn); XCTAssertFalse(make().needsAnswer)
+
+        // The same number within a month, a new one in the next, and only rounded counts.
+        for _ in 0..<47 { u.count(.paste, now: day2) }
+        await u.sendIfDue(now: day2.addingTimeInterval(86_400))
+        u.count(.paste, now: day1.addingTimeInterval(86_400 * 10)); await u.sendIfDue(now: day1.addingTimeInterval(86_400 * 11))
+        let ids = bodies.map { $0["distinct_id"] as! String }
+        XCTAssertEqual(ids.count, 4); XCTAssertEqual(ids[1], ids[2]); XCTAssertNotEqual(ids[2], ids[3])
+        XCTAssertEqual((bodies[2]["properties"] as! [String: Any])["used_paste"] as? Int, 20)
+        XCTAssertNil(d.object(forKey: "usage-counts").flatMap { ($0 as! [String: Int]).isEmpty ? nil : $0 })
+        XCTAssertEqual([0, 1, 4, 5, 9, 10, 47, 50, 199, 999].map(Usage.rounded), [0, 1, 2, 5, 5, 10, 20, 50, 100, 500])
         u.answer(false); XCTAssertNil(d.object(forKey: "usage-id"))
     }
 

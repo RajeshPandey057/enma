@@ -13,9 +13,11 @@ swift test
 ./scripts/dmg.sh
 # The updater and Homebrew use the zip, people use the disk image. dmg.sh has already stapled Apple's ticket to the app.
 rm -f dist/Enma.zip
+# Without the version in its name, so the website can always link to the newest one.
+cp "dist/Enma-$VERSION.dmg" dist/Enma.dmg
 ditto -c -k --keepParent dist/Enma.app dist/Enma.zip
 SUM=$(shasum -a 256 dist/Enma.zip | cut -d' ' -f1)
 git push
-gh release create "v$VERSION" dist/Enma.zip "dist/Enma-$VERSION.dmg" --draft --target "$(git rev-parse HEAD)" --title "Enma $VERSION" --notes "${1:-}"
+gh release create "v$VERSION" dist/Enma.zip dist/Enma.dmg --draft --target "$(git rev-parse HEAD)" --title "Enma $VERSION" --notes "${1:-}"
 sed -i '' -E "s/^  version .*/  version \"$VERSION\"/; s/^  sha256 .*/  sha256 \"$SUM\"/" "$CASK"
 echo "Look at the draft on GitHub and publish it. Then: git -C $TAP commit -am \"Enma $VERSION\" && git -C $TAP push"

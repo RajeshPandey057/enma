@@ -37,7 +37,7 @@ Once a day it looks on GitHub for a new version. A download is used only when it
 
 ## Install
 
-The first release is on its way. After that:
+[Download the disk image](https://github.com/RajeshPandey057/enma/releases/latest/download/Enma.dmg), or:
 
 ```
 brew install rajeshpandey057/tap/enma
