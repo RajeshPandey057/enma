@@ -259,6 +259,23 @@ import XCTest
         let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8, samplesPerPixel: 3, hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
         pb.clearContents(); pb.setData(try XCTUnwrap(rep.representation(using: .jpeg, properties: [:])), forType: .init("public.jpeg")); m.poll()
         XCTAssertEqual(store.items.first?.kind, .image); XCTAssertNotNil(store.payload(for: store.items[0].id)?.first(PasteType.png))
+
+        // Or as a file in a temporary folder, stored on its side. The picture is kept, upright, and never the path.
+        let wide = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 16, pixelsHigh: 8, bitsPerSample: 8, samplesPerPixel: 3, hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        let photo = FileManager.default.temporaryDirectory.appendingPathComponent("enma-\(UUID()).jpeg")
+        defer { try? FileManager.default.removeItem(at: photo) }
+        let out = try XCTUnwrap(CGImageDestinationCreateWithURL(photo as CFURL, "public.jpeg" as CFString, 1, nil))
+        CGImageDestinationAddImage(out, try XCTUnwrap(wide.cgImage), [kCGImagePropertyOrientation: 6] as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(out))
+        for phone in [true, false] {
+            let i = NSPasteboardItem()
+            i.setString(photo.absoluteString, forType: .fileURL); i.setString(photo.path, forType: .string)
+            if phone { i.setData(Data(), forType: .init(PasteType.remote)) }
+            pb.clearContents(); pb.writeObjects([i]); m.poll()
+            let got = try XCTUnwrap(store.items.first), kept = try XCTUnwrap(store.payload(for: got.id))
+            XCTAssertEqual(got.kind, phone ? .image : .file)
+            if phone { XCTAssertEqual(got.title, "Image 8 × 16"); XCTAssertNil(kept.string); XCTAssertNil(kept.first(PasteType.fileURL)) }
+        }
     }
 
     func testFilesAsFileOrPath() async throws {

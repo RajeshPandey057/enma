@@ -22,8 +22,17 @@ public enum ClipReader {
 
         var total = 0
         var raw: [[String: Data]] = []
+        let remote = types.contains(PasteType.remote)
         for data in entries {
             var entry: [String: Data] = [:]
+            // A picture from another device can arrive as a file in a temporary folder that macOS empties. So the picture is kept, not the path.
+            if remote, let address = data(PasteType.fileURL), let url = URL(dataRepresentation: address, relativeTo: nil),
+               FileKind.of(url.path) == .image, let png = (try? Data(contentsOf: url)).flatMap(upright) {
+                raw.append([PasteType.png: png])
+                total += png.count
+                guard total <= maxBytes else { return nil }
+                continue
+            }
             // Files are kept as their real path only. Finder also offers icon pictures, and storing
             // those, or the file itself, would grow the history for nothing.
             if let address = data(PasteType.fileURL), let url = URL(dataRepresentation: address, relativeTo: nil) {
@@ -37,7 +46,7 @@ public enum ClipReader {
                 let converted = type == PasteType.tiff || PasteType.photos.contains(type)
                 if converted, entry[PasteType.png] != nil { continue }
                 guard let data = data(type), !data.isEmpty else { continue }
-                if converted, let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) {
+                if converted, let png = upright(data) {
                     entry[PasteType.png] = png
                 } else if !PasteType.photos.contains(type) {
                     entry[type] = data
@@ -106,6 +115,17 @@ public enum ClipReader {
         if p.first(PasteType.pdf) != nil { return make(.pdf, "PDF") }
         if let d = p.first(PasteType.url), let s = String(data: d, encoding: .utf8) { return make(.link, s, text: s) }
         return nil
+    }
+
+    /// The picture as PNG. Phone photos are often stored on their side with a note on how to turn them, and PNG readers ignore that note.
+    static func upright(_ data: Data) -> Data? {
+        if let src = CGImageSourceCreateWithData(data as CFData, nil),
+           let about = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any], let turn = about[kCGImagePropertyOrientation] as? Int, turn != 1,
+           let w = about[kCGImagePropertyPixelWidth] as? Int, let h = about[kCGImagePropertyPixelHeight] as? Int,
+           let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [
+             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: max(w, h),
+           ] as CFDictionary) { return NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) }
+        return NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
     }
 
     static func thumbnail(_ data: Data) -> Data? {
