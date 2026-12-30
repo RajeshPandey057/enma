@@ -621,6 +621,28 @@ import XCTest
         KeyList.marking = false; XCTAssertEqual(KeyList.all.count, all - 2)
     }
 
+    func testClearKey() {
+        defer { KeyCombo.open = KeyCombo("option+v")! }
+        let tap = HotkeyTap(); var open = true, searching = false, cleared = 0, sent: [RingMachine.Input] = []
+        tap.isOpen = { open }; tap.isSearching = { searching }; tap.clear = { cleared += 1 }
+        tap.send = { sent.append($0); if $0 == .cancel { open = false } }
+        func press(_ flags: CGEventFlags, again: Bool = false) -> Bool {
+            let e = CGEvent(keyboardEventSource: nil, virtualKey: 51, keyDown: true)!
+            e.flags = flags; e.setIntegerValueField(.keyboardEventAutorepeat, value: again ? 1 : 0)
+            return tap.handle(.keyDown, e)
+        }
+        XCTAssertFalse(press(.maskAlternate)); XCTAssertEqual(sent, [.delete]); XCTAssertEqual(cleared, 0)
+        XCTAssertFalse(press([.maskAlternate, .maskCommand])); XCTAssertEqual(sent, [.delete, .cancel]); XCTAssertEqual(cleared, 1)
+        XCTAssertFalse(press([.maskAlternate, .maskCommand], again: true), "still down, so not for the app behind"); XCTAssertEqual(cleared, 1)
+        let up = CGEvent(keyboardEventSource: nil, virtualKey: 51, keyDown: false)!; XCTAssertFalse(tap.handle(.keyUp, up))
+        XCTAssertTrue(press(.maskCommand), "with the list closed the key belongs to the app"); XCTAssertEqual(cleared, 1)
+        open = true; searching = true; _ = press([.maskAlternate, .maskCommand]); XCTAssertEqual(cleared, 1)
+        // With ⌘ held to keep the list open, ⌘⌫ is still the ordinary delete.
+        KeyCombo.open = KeyCombo("command+v")!; searching = false; open = true; sent = []
+        XCTAssertFalse(press(.maskCommand)); XCTAssertEqual(sent, [.delete]); XCTAssertEqual(cleared, 1)
+        XCTAssertFalse(press([.maskCommand, .maskAlternate])); XCTAssertEqual(cleared, 2)
+    }
+
     func testNavigationKeys() {
         let tap = HotkeyTap(); var sent: [RingMachine.Input] = [], pane = RingMachine.Pane.list
         tap.isOpen = { true }; tap.pane = { pane }; tap.send = { sent.append($0) }

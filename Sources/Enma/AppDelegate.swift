@@ -74,6 +74,8 @@ import SwiftUI
         hotkeys.hold = { [unowned self] in ring.hold(first: $0) }
         hotkeys.mark = { [unowned self] in ring.toggleMark() }
         hotkeys.undo = { [unowned self] in ring.undoDelete() }
+        // Not inside the key press, because the question waits for an answer.
+        hotkeys.clear = { [unowned self] in DispatchQueue.main.async { self.clear() } }
         hotkeys.cycleFilter = { [unowned self] in ring.cycleFilter() }
         hotkeys.open = { [unowned self] in ring.openSelected() }
         prefs.onChange = { [unowned self] in store.prune(prefs.retention); applyPreferences(); indexer.run() }
@@ -226,11 +228,13 @@ import SwiftUI
     @objc private func clear() {
         let a = NSAlert()
         a.messageText = "Clear clipboard history?"
-        a.informativeText = "This cannot be undone. Pinned items are kept."
+        a.informativeText = "This cannot be undone. Pinned items are kept. The last copy is also removed from the Mac's clipboard."
         a.addButton(withTitle: "Clear History")
         a.addButton(withTitle: "Cancel")
         NSApp.activate(ignoringOtherApps: true)
-        if a.runModal() == .alertFirstButtonReturn { store.clear(keepPinned: true) }
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        store.clear(keepPinned: true)
+        NSPasteboard.general.clearContents()
     }
 
     private func importMaccy() async -> String {

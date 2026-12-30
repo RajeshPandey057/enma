@@ -111,7 +111,7 @@ struct KeyCap: View {
         ("x", "wrench.and.screwdriver", "tools for this item"), (".", "arrow.clockwise", "the last tool again"), ("d", "info.circle", "details"), ("a", "sparkles", "ask AI, with your own prompts"), ("s", "text.quote", "snippets"),
         ("n", "note.text.badge.plus", "add to the scratchpad"), ("w", "link", "open every web link in it"), ("o", "arrow.up.forward.app", "open in its app"), ("r", "list.number", "paste several, or the lines of one, one per field"),
         ("u", "key", "keep a key that would be left out"), ("e", "wand.and.rays", "teach by example"), ("|", "terminal", "run a command on it"), ("t", "point.topleft.down.to.point.bottomright.curvepath", "work trail"),
-        ("p", "pin", "pin"), ("⌫", "trash", "delete"), ("z", "arrow.uturn.backward", "undo delete"), ("?", "keyboard", "this list"), ("esc", "xmark", "back, or close"),
+        ("p", "pin", "pin"), ("⌫", "trash", "delete"), ("\(KeyCombo.open.clearing.symbol) ⌫", "trash.slash", "clear the history, asks first"), ("z", "arrow.uturn.backward", "undo delete"), ("?", "keyboard", "this list"), ("esc", "xmark", "back, or close"),
     ].filter { marking || !["checklist", "checkmark.circle"].contains($0.1) } }
     static var rows: [RingAction] { all.map { k in
         var a = RingAction(k.key, preview: k.label) { .done }

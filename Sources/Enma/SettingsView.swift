@@ -265,7 +265,7 @@ struct SettingsView: View {
                 .buttonStyle(GlassButton()).disabled(importing)
             }
         }
-        row("Clear history", "Pinned items stay. This cannot be undone.") { Button("clear…", action: clear).buttonStyle(GlassButton(danger: true)) }
+        row("Clear history", "Also empties the Mac's clipboard. Pinned items stay. In the list, press \(KeyCombo.open.clearing.symbol)⌫.") { Button("clear…", action: clear).buttonStyle(GlassButton(danger: true)) }
     }
 
     @ViewBuilder private var privacy: some View {

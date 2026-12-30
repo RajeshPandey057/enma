@@ -9,6 +9,8 @@ extension KeyCombo {
     @MainActor static var open = KeyCombo("option+v")!
     /// The key every app already pastes with, so it must keep doing that.
     var isPaste: Bool { command && !option && !control && !shift && code == 9 }
+    /// Added to delete it clears the whole history. ⌘, unless ⌘ is already held to keep the list open.
+    var clearing: (flag: CGEventFlags, symbol: String) { command ? (.maskAlternate, "⌥") : (.maskCommand, "⌘") }
     /// The modifiers that are held while the list is open. Letting go of any of them pastes.
     var held: CGEventFlags { [option ? .maskAlternate : [], command ? .maskCommand : [], control ? .maskControl : []] }
     /// Shift is let through with ⌥, as it always was. With the others it belongs to the app, such as ⇧⌘V.
@@ -28,6 +30,7 @@ extension KeyCombo {
     var mark: () -> Void = {}
     var open: () -> Void = {}
     var undo: () -> Void = {}
+    var clear: () -> Void = {}
     var queue: () -> Void = {}
     var note: () -> Void = {}
     var links: () -> Void = {}
@@ -133,6 +136,8 @@ extension KeyCombo {
         }
         let others = flags.intersection([.maskCommand, .maskControl]).subtracting(isOpen() ? KeyCombo.open.held : [])
         guard isOpen() else {
+            // A key that closed the list and is still down must not go on in the app behind it.
+            if code != KeyCombo.open.code, swallowed.contains(code), event.getIntegerValueField(.keyboardEventAutorepeat) != 0 { return false }
             if isQueueActive() {
                 if code == Key.esc, others.isEmpty { queueCancel(); swallowed.insert(code); return false }
                 if opening { queueArmed = true; swallowed.insert(code); return false }
@@ -159,6 +164,12 @@ extension KeyCombo {
                 RunLoop.main.add(t, forMode: .common)
                 waiting = t
             } else { openNow() }
+            return false
+        }
+        let extra = KeyCombo.open.clearing.flag
+        if code == Key.delete, flags.contains(extra), !KeyCombo.open.held.contains(extra), others.subtracting(extra).isEmpty, !isSearching() {
+            swallowed.insert(code)
+            if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { send(.cancel); clear() }
             return false
         }
         // System shortcuts such as ⌘Tab keep working and dismiss the ring.
