@@ -643,6 +643,92 @@ import XCTest
         XCTAssertFalse(press([.maskCommand, .maskAlternate])); XCTAssertEqual(cleared, 2)
     }
 
+    /// Everything macOS does for the keys is replaced, so nothing is registered, listened to or posted.
+    func testListensOnlyWhileNeeded() async throws {
+        defer { KeyCombo.open = KeyCombo("option+v")! }
+        KeyCombo.open = KeyCombo("option+v")!
+        let tap = HotkeyTap(), alt = CGEventFlags.maskAlternate, v = HotKey(9, .maskAlternate)
+        var listening = false, starts = 0, allowed = true, taken = false, keys: [HotKey] = [], flags = alt, down = true, secure = false
+        var machine = RingMachine(), queueing = false, pasted: [Int] = [], held = 0, pads = 0, lost = 0
+        tap.listen = { guard allowed else { return nil }; XCTAssertFalse(listening); listening = true; starts += 1; return { listening = false } }
+        tap.register = { guard !taken else { return nil }; XCTAssertEqual(keys, []); keys = $0; return { keys = [] } }
+        tap.flagsNow = { flags }; tap.isDown = { _ in down }; tap.isSecure = { secure }
+        tap.isOpen = { machine.isOpen }; tap.isQueueActive = { queueing }
+        tap.send = { if case .paste(let i) = machine.handle($0, count: 3) { pasted.append(i) } }
+        tap.hold = { _ in held += 1; return false }; tap.togglePad = { pads += 1 }; tap.lost = { lost += 1 }
+        func idle() async throws -> Bool { try await Task.sleep(for: .milliseconds(30)); return !listening }
+        @discardableResult func key(_ type: CGEventType, _ code: CGKeyCode, _ flags: CGEventFlags = .maskAlternate, again: Bool = false) -> Bool {
+            let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: type == .keyDown)!
+            e.flags = flags; e.setIntegerValueField(.keyboardEventAutorepeat, value: again ? 1 : 0)
+            return tap.handle(type, e)
+        }
+        func press(_ k: HotKey, ago: Double = 0) { tap.pressed(k, at: ProcessInfo.processInfo.systemUptime - ago) }
+
+        // No permission, so nothing is watched either.
+        tap.padKey = KeyCombo("control+option+n"); allowed = false
+        XCTAssertFalse(tap.start()); XCTAssertFalse(tap.isRunning); tap.keysChanged(); XCTAssertEqual(keys, [])
+        allowed = true; XCTAssertTrue(tap.start()); XCTAssertTrue(tap.isRunning)
+        let pad = HotKey(45, [.maskControl, .maskAlternate])
+        XCTAssertEqual(keys, [v, HotKey(9, [.maskAlternate, .maskShift]), pad])
+        for k in keys { XCTAssertEqual(HotKey(id: k.id), k) }
+        var quiet = try await idle(); XCTAssertTrue(quiet, "nothing to listen for")
+
+        // The ordinary way: open, move, let go. The listener hears the rest and the open list is not opened again.
+        press(v); XCTAssertTrue(machine.isOpen); XCTAssertTrue(listening); XCTAssertEqual(machine.index, 0)
+        press(v); XCTAssertEqual(machine.index, 0, "the listener has this press already")
+        XCTAssertFalse(key(.keyDown, 9, again: true)); XCTAssertFalse(key(.keyUp, 9))
+        XCTAssertFalse(key(.keyDown, 9)); XCTAssertFalse(key(.keyUp, 9)); XCTAssertEqual(machine.index, 1)
+        quiet = try await idle(); XCTAssertFalse(quiet, "the list is open")
+        key(.flagsChanged, 58, []); XCTAssertEqual(pasted, [1])
+        quiet = try await idle(); XCTAssertTrue(quiet)
+
+        // Return closes the list and must not go on in the app behind it.
+        press(v); key(.keyUp, 9); XCTAssertFalse(key(.keyDown, 36)); XCTAssertEqual(pasted, [1, 0])
+        quiet = try await idle(); XCTAssertFalse(quiet, "return is still down")
+        XCTAssertFalse(key(.keyDown, 36, again: true)); XCTAssertFalse(key(.keyUp, 36))
+        quiet = try await idle(); XCTAssertTrue(quiet)
+
+        // Both let go before the listener was there. Pastes once and marks nothing.
+        flags = []; down = false; pasted = []; press(v)
+        XCTAssertEqual(pasted, [0]); XCTAssertFalse(machine.isOpen)
+        press(v, ago: 0.05); XCTAssertEqual(pasted, [0], "waited behind the first")
+        quiet = try await idle(); XCTAssertTrue(quiet)
+        press(v, ago: 3); XCTAssertEqual(pasted, [0], "too late to paste")
+        // Only V was let go, so the list stays open and holding does not start.
+        flags = alt; press(v); try await Task.sleep(for: .seconds(0.45)); XCTAssertEqual(held, 0); XCTAssertTrue(machine.isOpen)
+        press(v, ago: 0.6); XCTAssertEqual(machine.index, 1, "a second press the listener came too late for still counts")
+        key(.flagsChanged, 58, []); XCTAssertEqual(pasted, [0, 1]); quiet = try await idle(); XCTAssertTrue(quiet)
+        // V is still down.
+        down = true; press(v); try await Task.sleep(for: .seconds(0.45)); XCTAssertEqual(held, 1); key(.keyUp, 9); key(.flagsChanged, 58, [])
+
+        quiet = try await idle(); XCTAssertTrue(quiet)
+        secure = true; press(v); XCTAssertFalse(machine.isOpen); XCTAssertFalse(listening); secure = false
+        press(pad); XCTAssertEqual(pads, 1); XCTAssertTrue(listening); XCTAssertFalse(key(.keyUp, 45, pad.flags))
+        quiet = try await idle(); XCTAssertTrue(quiet)
+
+        // The queue, and the scratchpad key while it runs.
+        queueing = true; tap.settle(); quiet = try await idle(); XCTAssertFalse(quiet)
+        XCTAssertFalse(key(.keyDown, 45, pad.flags)); press(pad); XCTAssertEqual(pads, 2); key(.keyUp, 45, pad.flags)
+        queueing = false; tap.settle(); quiet = try await idle(); XCTAssertTrue(quiet)
+
+        // Other keys in Preferences. ⌘V has to be listened for, or no app would get it.
+        tap.padKey = nil; KeyCombo.open = KeyCombo("control+v")!; tap.keysChanged(); XCTAssertEqual(keys, [HotKey(9, .maskControl)])
+        KeyCombo.open = KeyCombo("command+v")!; tap.keysChanged(); XCTAssertEqual(keys, [])
+        quiet = try await idle(); XCTAssertFalse(quiet)
+        KeyCombo.open = KeyCombo("option+b")!; tap.keysChanged(); XCTAssertEqual(keys.map(\.code), [11, 11])
+        quiet = try await idle(); XCTAssertTrue(quiet)
+        taken = true; KeyCombo.open = KeyCombo("option+v")!; tap.keysChanged(); quiet = try await idle(); XCTAssertFalse(quiet, "another app has the key")
+        taken = false; tap.keysChanged(); XCTAssertEqual(keys.count, 2); quiet = try await idle(); XCTAssertTrue(quiet)
+
+        // The key-up never comes.
+        press(v); key(.flagsChanged, 58, []); XCTAssertFalse(machine.isOpen)
+        try await Task.sleep(for: .seconds(5.2)); XCTAssertFalse(listening)
+
+        // The permission was taken away and given back.
+        let before = starts; allowed = false; press(v); XCTAssertFalse(machine.isOpen); XCTAssertFalse(tap.isRunning); XCTAssertEqual(lost, 1); XCTAssertEqual(keys, [])
+        allowed = true; XCTAssertTrue(tap.start()); XCTAssertEqual(keys.count, 2); XCTAssertEqual(starts, before + 1)
+    }
+
     func testNavigationKeys() {
         let tap = HotkeyTap(); var sent: [RingMachine.Input] = [], pane = RingMachine.Pane.list
         tap.isOpen = { true }; tap.pane = { pane }; tap.send = { sent.append($0) }

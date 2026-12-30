@@ -5,7 +5,7 @@ import SwiftUI
 /// Pastes several items, or the pieces of one, each where the user double-clicks or presses ⌥V. For filling in forms.
 @MainActor final class CursorQueue: ObservableObject {
     enum Step { case item(ClipItem), part(Part) }
-    @Published private(set) var steps: [Step] = []
+    @Published private(set) var steps: [Step] = [] { didSet { changed() } }
     @Published private(set) var index = 0
     private let paster: Paster
     private var panel: NSPanel?
@@ -18,6 +18,8 @@ import SwiftUI
     var current: Step? { isActive ? steps[index] : nil }
 
     var say: (String) -> Void = { _ in }
+    /// It started or ended.
+    var changed: () -> Void = {}
     init(paster: Paster) { self.paster = paster }
 
     func start(_ items: [ClipItem]) { begin(items.map(Step.item)) }

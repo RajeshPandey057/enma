@@ -49,6 +49,7 @@ import SwiftUI
         if scratch != nil { paster.testDestination = ProcessInfo.processInfo.environment["ENMA_DESTINATION"].flatMap(Destination.init(rawValue:)) }
         let queue = CursorQueue(paster: paster)
         hotkeys.isQueueActive = { queue.isActive }
+        queue.changed = { [unowned self] in hotkeys.settle() }
         hotkeys.queueNext = { queue.next() }
         hotkeys.queueCancel = { queue.cancel() }
         hotkeys.queueSkip = { queue.skip() }
@@ -67,6 +68,7 @@ import SwiftUI
         indexer = ImageIndexer(store: store, prefs: prefs, screenshots: scratch == nil && prefs.copyScreenshots ? ScreenshotWatcher.folder : nil)
         monitor.onCapture = { [unowned self] in indexer.run(); askEditor() }
         hotkeys.isOpen = { [unowned self] in ring.isOpen }
+        ring.closed = { [unowned self] in hotkeys.settle() }
         hotkeys.pane = { [unowned self] in ring.model.pane }
         hotkeys.isSearching = { [unowned self] in ring.isSearching }
         hotkeys.send = { [unowned self] in ring.send($0) }
@@ -93,12 +95,8 @@ import SwiftUI
                 Usage.shared.answer(Self.usageQuestion().runModal() == .alertFirstButtonReturn)
             } }
         }
-        // Picks up the permission as soon as it is granted, with no relaunch.
-        if !hotkeys.isRunning {
-            Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] t in
-                MainActor.assumeIsolated { if let self, AXIsProcessTrusted(), self.hotkeys.start() { t.invalidate() } }
-            }
-        }
+        hotkeys.lost = { [unowned self] in waitForAccess() }
+        if !hotkeys.isRunning { waitForAccess() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.ring.warm() }
         let tidy = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -110,6 +108,13 @@ import SwiftUI
             }
         }
         tidy.tolerance = 60
+    }
+
+    /// Picks up the permission as soon as it is granted, with no relaunch.
+    private func waitForAccess() {
+        Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] t in
+            MainActor.assumeIsolated { if let self, AXIsProcessTrusted(), self.hotkeys.start() { t.invalidate() } }
+        }
     }
 
     /// The swap restarts Enma, so it waits until nothing is open or half done and nobody has touched the Mac for ten minutes.
@@ -137,6 +142,7 @@ import SwiftUI
         hotkeys.vimKeys = prefs.vimKeys
         hotkeys.shiftGoesBack = prefs.shiftGoesBack
         hotkeys.markDelay = Double(prefs.markDelay) / 1000
+        hotkeys.keysChanged()
         KeyList.marking = prefs.markDelay > 0
         if prefs.showMenuIcon, status == nil {
             let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)

@@ -72,6 +72,8 @@ private final class FirstClickView<Content: View>: NSHostingView<Content> {
     private var previewedID: UUID?
     private var lastSpace = Date.distantPast
 
+    /// Also called when a click closed it, which no key tells.
+    var closed: () -> Void = {}
     var isOpen: Bool { machine.isOpen }
     var isSearching: Bool { machine.isSearching }
     /// Marked items if there are any, otherwise the selected one.
@@ -510,6 +512,7 @@ private final class FirstClickView<Content: View>: NSHostingView<Content> {
         model.links = 0
         chosenFor = []
         model.peek = false
+        closed()
     }
 
     private func screenArea() -> NSRect? {
