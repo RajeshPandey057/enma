@@ -8,6 +8,10 @@ I made it because I want to stay on the keyboard. Small things kept sending me t
 
 It is a fast, ordinary clipboard manager first. The rest is there when you want it.
 
+![A copied contact, taken apart into name, email, phone and address](design/screenshot.png)
+
+[Website, with a demo you can try](https://enma.rajeshpandey.dev) · [Download](https://github.com/RajeshPandey057/enma/releases/latest/download/Enma.dmg) · free, macOS 14 or later, Apple silicon
+
 ## Some of what it does
 
 Keep ⌥ down and press:
@@ -59,7 +63,7 @@ macOS asks for Accessibility access, because Enma listens for ⌥V and pastes fo
 
 ## Bugs and ideas
 
-Please open an issue, or write to hello@rajeshpandey.dev. Never paste a real password or key into one.
+Please open an issue, or write to hello@rajeshpandey.dev. Never paste a real password or key into one. For a security problem, please write instead of opening an issue.
 
 I am not taking code from others yet. A paid iPhone app that shares `EnmaCore` is planned, and I need to own what goes into it.
 

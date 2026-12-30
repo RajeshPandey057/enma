@@ -87,7 +87,7 @@ import UniformTypeIdentifiers
                 done.resume(returning: String(decoding: d.suffix(2000), as: UTF8.self))
             }
         }
-        guard let words, p.terminationStatus == 0, Self.size(slot) > 0 else {
+        guard words != nil, p.terminationStatus == 0, Self.size(slot) > 0 else {
             try? FileManager.default.removeItem(at: slot.deletingLastPathComponent())
             if stopped { throw Failure(text: "stopped") }
             throw Failure(text: "\(tool) could not do it" + (words?.split(whereSeparator: \.isNewline).last.map { ": \($0.prefix(120))" } ?? ""))

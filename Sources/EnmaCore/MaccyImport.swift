@@ -80,8 +80,9 @@ public enum MaccyImport {
                 if type == PasteType.fileURL { files.append([type: data]) } else { one[type] = data }
             }
             let entries = files.isEmpty ? [one] : files
-            guard var (item, payload) = ClipReader.read(entries.map { e in { e[$0] } }, types: types, sourceName: h.app.flatMap(appName), sourceBundleID: h.app,
+            guard let (read, payload) = ClipReader.read(entries.map { e in { e[$0] } }, types: types, sourceName: h.app.flatMap(appName), sourceBundleID: h.app,
                                                         detectSecrets: detectSecrets, keepPasswords: keepPasswords, fromPasswordApp: h.app.map(passwordApps.contains) ?? false) else { continue }
+            var item = read
             item.createdAt = h.date
             item.pinned = h.pinned
             out.append(Found(item: item, payload: payload))

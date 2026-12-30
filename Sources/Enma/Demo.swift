@@ -242,10 +242,15 @@ import SwiftUI
         return w
     }
 
-    /// Half busy text and half strong colour: the two hard cases for legibility on glass.
+    /// Half busy text and half strong colour: the two hard cases for legibility on glass. ENMA_CALM gives a quiet one, for the README.
     private struct Backdrop: View {
         let dark: Bool
         var body: some View {
+            if ProcessInfo.processInfo.environment["ENMA_CALM"] != nil {
+                LinearGradient(colors: [Color(red: 0.09, green: 0.30, blue: 0.22), Color(red: 0.04, green: 0.10, blue: 0.10)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            } else { hard }
+        }
+        private var hard: some View {
             HStack(spacing: 0) {
                 Text(String(repeating: "The quick brown fox jumps over the lazy dog. ", count: 60)).font(.system(size: 14)).padding(12)
                     .frame(maxWidth: .infinity, maxHeight: .infinity).background(dark ? Color.black : .white)
