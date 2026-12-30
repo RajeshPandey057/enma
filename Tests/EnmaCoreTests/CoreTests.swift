@@ -56,6 +56,11 @@ final class ClassifierTests: XCTestCase {
         for s in ["hello world", "me2@example.com", "https://a.com/X1!b", "#112233", "Report2026.pdf", "/Users/Me/a1", "12345"] {
             XCTAssertFalse(Classifier.looksSensitive(s), s)
         }
+        // The example on the website: not masked as a whole, and pasted without the token.
+        let call = "curl -H \"Authorization: Bearer ghp_\(String(repeating: "x1", count: 18))\" api.github.com/user"
+        XCTAssertFalse(Classifier.looksSensitive(call))
+        XCTAssertEqual(Secrets.inside(call), ["GitHub token"])
+        XCTAssertEqual(Secrets.hidden(call), "curl -H \"Authorization: Bearer [GitHub token removed]\" api.github.com/user")
     }
 }
 

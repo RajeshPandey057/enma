@@ -24,7 +24,7 @@ const typed = () => ev('document.getElementById("typed").lastElementChild?.textC
 const ok = (n, a, b) => console.log(a === b ? 'ok  ' : 'FAIL', n, a === b ? '' : JSON.stringify([a, b]))
 ok('rests open', await ev('document.getElementById("list").hidden'), false)
 await alt(1); await tap('KeyV', '√'); await alt(0); ok('quick press', await typed(), 'Ship it on Thursday, after the 3pm review')
-await alt(1); for (let i = 0; i < 4; i++) await tap('KeyV', '√'); await shot('key'); await alt(0); ok('key left out', await typed(), 'GITHUB_TOKEN=[GitHub token removed]')
+await alt(1); for (let i = 0; i < 4; i++) await tap('KeyV', '√'); await shot('key'); await alt(0); ok('key left out', await typed(), 'curl -H "Authorization: Bearer [GitHub token removed]" api.github.com/user')
 await alt(1); for (let i = 0; i < 3; i++) await tap('KeyV', '√'); await tap('KeyD', '∂'); await tap('KeyD', '∂'); await alt(0); ok('time as UTC', /UTC$/.test(await typed()), true)
 await alt(1); await tap('KeyV', '√'); await tap('KeyX', '≈'); await tap('KeyX', '≈'); await alt(0); ok('X', await typed(), 'SHIP IT ON THURSDAY, AFTER THE 3PM REVIEW')
 await alt(1); await tap('KeyV', '√'); await tap('Escape', 'Escape'); await alt(0); ok('escape', await typed(), 'SHIP IT ON THURSDAY, AFTER THE 3PM REVIEW')
