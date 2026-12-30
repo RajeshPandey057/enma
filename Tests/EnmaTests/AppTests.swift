@@ -594,6 +594,33 @@ import XCTest
     }
 
     /// Real key events, given straight to the handler. Nothing is posted to the system.
+    func testMarkDelay() async throws {
+        let url = dir.appendingPathComponent("config")
+        func read(_ s: String) throws -> Preferences { try s.write(to: url, atomically: true, encoding: .utf8); return Preferences(url: url) }
+        XCTAssertEqual(try read("").markDelay, 180)
+        XCTAssertEqual(try read("mark-delay = 50\n").problems.count, 1)
+        let p = try read("mark-delay = 0\n"); XCTAssertEqual(p.problems, []); XCTAssertEqual(p.markDelay, 0)
+        p.markDelay = 600; XCTAssertEqual(Preferences(url: url).markDelay, 600)
+
+        let tap = HotkeyTap(); var held = 0, marked = 0
+        tap.isOpen = { true }; tap.hold = { _ in held += 1; return false }; tap.mark = { marked += 1 }
+        func press(_ code: CGKeyCode, down: Bool = true) {
+            let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)!
+            e.flags = .maskAlternate
+            _ = tap.handle(down ? .keyDown : .keyUp, e)
+        }
+        func hold(_ seconds: Double) async throws { press(9); try await Task.sleep(for: .seconds(seconds)); press(9, down: false) }
+        try await hold(0.4); XCTAssertEqual(held, 1)
+        tap.markDelay = 1; try await hold(0.4); XCTAssertEqual(held, 1, "let go before the delay")
+        try await hold(1.3); XCTAssertEqual(held, 2)
+        press(46); XCTAssertEqual(marked, 1)
+        tap.markDelay = 0; try await hold(0.5); press(46); XCTAssertEqual(held, 2); XCTAssertEqual(marked, 1)
+
+        defer { KeyList.marking = true }
+        let all = KeyList.all.count
+        KeyList.marking = false; XCTAssertEqual(KeyList.all.count, all - 2)
+    }
+
     func testNavigationKeys() {
         let tap = HotkeyTap(); var sent: [RingMachine.Input] = [], pane = RingMachine.Pane.list
         tap.isOpen = { true }; tap.pane = { pane }; tap.send = { sent.append($0) }

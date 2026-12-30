@@ -28,6 +28,8 @@ import EnmaCore
     /// Leaves keys and passwords out of a paste when they sit inside longer text.
     @Published var leaveOutKeys = true { didSet { put("leave-out-keys", "\(leaveOutKeys)") } }
     @Published var vimKeys = false { didSet { put("vim-keys", "\(vimKeys)") } }
+    /// How long the opening key is held before it marks, in milliseconds. Zero turns marking off.
+    @Published var markDelay = 180 { didSet { put("mark-delay", "\(markDelay)") } }
     @Published var shiftGoesBack = true { didSet { put("shift-goes-back", "\(shiftGoesBack)") } }
     @Published var prompts = SavedPrompt.starters { didSet { let l = prompts.compactMap(\.line); putAll("prompt", prompts.isEmpty ? ["none"] : l) } }
     /// Names of the user's shortcuts to offer in the tools list.
@@ -139,6 +141,7 @@ import EnmaCore
         leaveOutKeys = flag("leave-out-keys", true)
         vimKeys = flag("vim-keys", false)
         shiftGoesBack = flag("shift-goes-back", true)
+        markDelay = read("mark-delay", 180, "0, or from 100 to 3000") { Int($0).flatMap { $0 == 0 || (100...3000).contains($0) ? $0 : nil } }
         let asked = file.entries.filter { $0.key == "prompt" }
         prompts = asked.isEmpty ? SavedPrompt.starters : asked.compactMap { e in
             if e.value == "none" { return nil }
@@ -251,6 +254,7 @@ import EnmaCore
     # Keys
     # vim-keys = false          h j k l move like the arrow keys
     # shift-goes-back = true    shift with a key such as v or x moves up instead of down
+    # mark-delay = 180          milliseconds to hold v before it marks items, 100 to 3000. 0 turns marking off, also for m
 
     # Scratchpad
     # scratchpad-key = control+option+n     or none

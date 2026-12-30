@@ -134,6 +134,8 @@ import SwiftUI
         hotkeys.padKey = KeyCombo(prefs.scratchpadKey)
         hotkeys.vimKeys = prefs.vimKeys
         hotkeys.shiftGoesBack = prefs.shiftGoesBack
+        hotkeys.markDelay = Double(prefs.markDelay) / 1000
+        KeyList.marking = prefs.markDelay > 0
         if prefs.showMenuIcon, status == nil {
             let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
             item.button?.image = Self.menuIcon

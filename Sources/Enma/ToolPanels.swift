@@ -140,7 +140,7 @@ final class ToolPanel: NSPanel {
         if items.isEmpty || items.contains(where: { [.image, .pdf].contains($0.kind) }) { return "only for text" }
         guard tool == .example else { return nil }
         let n = ExampleModel.lines(items.map(text)).count
-        return n < 2 ? "mark two items, or pick text with lines" : n > ExampleModel.most ? "too many lines, \(ExampleModel.most) at most" : nil
+        return n < 2 ? (KeyList.marking ? "mark two items, or pick text with lines" : "pick text with two lines or more") : n > ExampleModel.most ? "too many lines, \(ExampleModel.most) at most" : nil
     }
 
     func pipe(_ items: [ClipItem]) {

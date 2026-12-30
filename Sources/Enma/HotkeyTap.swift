@@ -36,6 +36,8 @@ extension KeyCombo {
     var padKey: KeyCombo?
     var vimKeys = false
     var shiftGoesBack = true
+    /// Seconds the opening key is held before it marks. Zero turns marking off, also for M.
+    var markDelay = 0.18
     var pane: () -> RingMachine.Pane = { .list }
     var isQueueActive: () -> Bool = { false }
     var queueNext: () -> Void = {}
@@ -57,7 +59,7 @@ extension KeyCombo {
     private func openNow() {
         send(.trigger(reverse: false))
         // Longer on the opening press, which people hold while they look at the list.
-        if swallowed.contains(KeyCombo.open.code) { startHold(after: 0.35) }
+        if swallowed.contains(KeyCombo.open.code) { startHold(after: max(0.35, markDelay)) }
     }
 
     private var tap: CFMachPort?
@@ -122,7 +124,7 @@ extension KeyCombo {
             if opening {
                 swallowed.insert(code)
                 // A second tap means the list is wanted now.
-                if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { _ = stopWaiting(); openNow(); touched(); startHold(after: 0.18); send(.trigger(reverse: false)) }
+                if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { _ = stopWaiting(); openNow(); touched(); startHold(after: markDelay); send(.trigger(reverse: false)) }
                 return false
             }
             // Another shortcut straight after, such as ⌘S. The paste has to come first.
@@ -197,7 +199,7 @@ extension KeyCombo {
         func list(_ input: RingMachine.Input, _ p: RingMachine.Pane) -> RingMachine.Input { back && pane() == p ? .previous : input }
         switch code {
         case KeyCombo.open.code:
-            startHold(after: 0.18)
+            startHold(after: markDelay)
             return .trigger(reverse: back)
         case Key.x: return list(.tools, .tools)
         case Key.d: return list(.details, .details)
@@ -207,7 +209,7 @@ extension KeyCombo {
         case Key.n: note(); return nil
         case Key.w: links(); return nil
         case Key.z: undo(); return nil
-        case Key.m: mark(); return nil
+        case Key.m: if markDelay > 0 { mark() }; return nil
         case Key.o: open(); return nil
         case Key.tab: tool(.fit); return nil
         case Key.u: tool(.keepKeys); return nil
@@ -234,10 +236,12 @@ extension KeyCombo {
     /// Moving happens on key down with no wait. Only marking needs a hold.
     private func startHold(after delay: TimeInterval, first: Bool = true) {
         holdTimer?.invalidate()
+        guard markDelay > 0 else { return }
         let t = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.isOpen(), self.hold(first) else { return }
-                self.startHold(after: 0.22, first: false)
+                // A slower start also means a slower run, so letting go in time stays easy.
+                self.startHold(after: max(0.22, self.markDelay * 0.6), first: false)
             }
         }
         RunLoop.main.add(t, forMode: .common)

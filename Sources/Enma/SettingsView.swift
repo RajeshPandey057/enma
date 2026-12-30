@@ -367,6 +367,9 @@ struct SettingsView: View {
 
     @ViewBuilder private var keys: some View {
         Text("Hold \(KeyCombo.open.modifiers) and tap \(KeyCombo.open.name.uppercased()) to open. Release \(KeyCombo.open.modifiers) to paste.").foregroundStyle(Ink.dim)
+        row("Mark several", "Seconds to hold \(KeyCombo.open.name.uppercased()) before it marks items to paste together. Off also turns off M.") {
+            Choices(options: [(0, "off"), (180, "0.2"), (400, "0.4"), (600, "0.6"), (1000, "1")], value: $prefs.markDelay)
+        }
         toggle("Shift goes back", "⇧V, ⇧X, ⇧A and so on move up through their list.", $prefs.shiftGoesBack)
         toggle("Vim keys", "h j k l move like the arrow keys. In a window with a text field, use ⌃J and ⌃K.", $prefs.vimKeys).padding(.bottom, 10)
         ForEach(KeyList.all, id: \.key) { k, _, label in

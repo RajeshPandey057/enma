@@ -102,6 +102,8 @@ struct KeyCap: View {
 
 /// Every key, for the "?" list and for Settings.
 @MainActor enum KeyList {
+    /// Off, the two keys for marking are left out.
+    static var marking = true
     static var all: [(key: String, icon: String, label: String)] { [
         ("\(KeyCombo.open.name)  ⇧\(KeyCombo.open.name)", "arrow.up.arrow.down", "next, previous, and back from a side list"), ("↑  ↓", "arrow.up.and.down", "move, in every list"), ("\(KeyCombo.open.modifiers) up", "arrow.down.doc", "paste"), ("tab", "arrow.left.and.right.text.vertical", "fit the paste to the app, when it can"),
         ("hold \(KeyCombo.open.name)", "checklist", "mark several, paste together"), ("m", "checkmark.circle", "mark one"),
@@ -110,7 +112,7 @@ struct KeyCap: View {
         ("n", "note.text.badge.plus", "add to the scratchpad"), ("w", "link", "open every web link in it"), ("o", "arrow.up.forward.app", "open in its app"), ("r", "list.number", "paste several, or the lines of one, one per field"),
         ("u", "key", "keep a key that would be left out"), ("e", "wand.and.rays", "teach by example"), ("|", "terminal", "run a command on it"), ("t", "point.topleft.down.to.point.bottomright.curvepath", "work trail"),
         ("p", "pin", "pin"), ("⌫", "trash", "delete"), ("z", "arrow.uturn.backward", "undo delete"), ("?", "keyboard", "this list"), ("esc", "xmark", "back, or close"),
-    ] }
+    ].filter { marking || !["checklist", "checkmark.circle"].contains($0.1) } }
     static var rows: [RingAction] { all.map { k in
         var a = RingAction(k.key, preview: k.label) { .done }
         a.icon = k.icon
