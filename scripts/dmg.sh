@@ -14,7 +14,20 @@ DMG="dist/Enma-$VERSION.dmg"
 ENMA_OUT=dist ./scripts/build.sh
 
 STAGE=$(mktemp -d); trap 'rm -rf "$STAGE"' EXIT
-notarize() { xcrun notarytool submit "$1" --keychain-profile "$PROFILE" --wait; }
+# Apple can take hours, so a lost connection must not end the wait.
+await() {
+  local state=""
+  until [ "$state" = Accepted ]; do
+    state=$(xcrun notarytool info "$1" --keychain-profile "$PROFILE" --output-format json 2>/dev/null | plutil -extract status raw - 2>/dev/null || true)
+    case "$state" in Invalid|Rejected) xcrun notarytool log "$1" --keychain-profile "$PROFILE" >&2; return 1;; Accepted) ;; *) sleep 30;; esac
+  done
+}
+notarize() {
+  local id
+  id=$(xcrun notarytool submit "$1" --keychain-profile "$PROFILE" --output-format json | plutil -extract id raw -)
+  echo "Sent $(basename "$1") to Apple, $id"
+  await "$id"
+}
 if [ -n "$PROFILE" ]; then
   # The app gets its own ticket, so it also opens without a connection once it is out of the disk image.
   ditto -c -k --keepParent dist/Enma.app "$STAGE/Enma.zip"
