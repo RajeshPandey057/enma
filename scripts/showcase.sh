@@ -6,8 +6,8 @@ cd "$(dirname "$0")/.."
 OUT="${1:?Say where the movie goes}"
 [ -e "$OUT" ] && { echo "$OUT is already there"; exit 1; }
 ./scripts/build.sh && swiftc -O -o .build/Notepad scripts/showcase.swift || exit 1
-[ -d dist/Enma.app ] && osascript -e "tell application \"$PWD/dist/Enma.app\" to quit" 2>/dev/null; sleep 1
+pkill -f "^/Applications/Enma.app/Contents/MacOS/Enma" && sleep 1
 .build/Notepad build/Enma.app/Contents/MacOS/Enma design/icon.png "$OUT"
 code=$?
-[ -d dist/Enma.app ] && open dist/Enma.app
+[ -d /Applications/Enma.app ] && open /Applications/Enma.app
 exit $code
