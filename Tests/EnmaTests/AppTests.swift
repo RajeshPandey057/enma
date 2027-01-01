@@ -702,7 +702,9 @@ import XCTest
         down = true; press(v); try await Task.sleep(for: .seconds(0.45)); XCTAssertEqual(held, 1); key(.keyUp, 9); key(.flagsChanged, 58, [])
 
         quiet = try await idle(); XCTAssertTrue(quiet)
-        secure = true; press(v); XCTAssertFalse(machine.isOpen); XCTAssertFalse(listening); secure = false
+        var passed: [HotKey] = []; tap.pass = { XCTAssertEqual(keys, [], "or it would come straight back"); passed.append($0) }
+        secure = true; press(v); XCTAssertFalse(machine.isOpen); XCTAssertFalse(listening); XCTAssertEqual(passed, [v]); secure = false
+        try await Task.sleep(for: .seconds(0.3)); XCTAssertEqual(keys.count, 3); quiet = try await idle(); XCTAssertTrue(quiet)
         press(pad); XCTAssertEqual(pads, 1); XCTAssertTrue(listening); XCTAssertFalse(key(.keyUp, 45, pad.flags))
         quiet = try await idle(); XCTAssertTrue(quiet)
 

@@ -92,6 +92,14 @@ struct HotKey: Equatable {
     var flagsNow: () -> CGEventFlags = { CGEventSource.flagsState(.combinedSessionState) }
     var isDown: (Int64) -> Bool = { CGEventSource.keyState(.combinedSessionState, key: CGKeyCode($0)) }
     var isSecure: () -> Bool = { IsSecureEventInputEnabled() }
+    var pass: (HotKey) -> Void = { key in
+        let source = CGEventSource(stateID: .privateState)
+        for down in [true, false] {
+            let e = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(key.code), keyDown: down)
+            e?.flags = key.flags
+            e?.post(tap: .cgAnnotatedSessionEventTap)
+        }
+    }
 
     private var stopListening: (() -> Void)?
     /// Nil when macOS does not watch for the keys. Then Enma always listens.
@@ -188,8 +196,9 @@ struct HotKey: Equatable {
     /// macOS saw one of the keys. From here it goes the same way as a key Enma heard itself.
     func pressed(_ key: HotKey, at time: TimeInterval) {
         let now = GetCurrentEventTime(), time = time > 0 && time < now ? time : now
-        // Password fields hide the keyboard from Enma, so the list could not be used there.
-        guard isRunning, !seen.contains(time), !isSecure() else { return }
+        guard isRunning, !seen.contains(time) else { return }
+        // Password fields hide the keyboard from Enma, so the list could not be used there. The field gets the key instead.
+        if isSecure() { giveBack(key); return }
         guard startListening() else { lose(); return }
         // Whatever was let go before Enma listened is never heard, so it is looked up.
         let flags = flagsNow(), down = isDown(key.code), released = !flags.isSuperset(of: key.flags.subtracting(.maskShift))
@@ -207,6 +216,15 @@ struct HotKey: Equatable {
             // A second press that waited behind this one belonged to the same list, so it must not open another.
             seen = 0...seen.upperBound
         }
+    }
+
+    /// Sends the key on to the app. The watching pauses for it, or macOS would hand it straight back.
+    private func giveBack(_ key: HotKey) {
+        stopWatching?()
+        stopWatching = nil
+        watched = []
+        pass(key)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.keysChanged() }
     }
 
     private func watch(_ keys: [HotKey]) -> (() -> Void)? {

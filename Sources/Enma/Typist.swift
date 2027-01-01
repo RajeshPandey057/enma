@@ -1,4 +1,5 @@
 import AppKit
+import EnmaCore
 import Carbon.HIToolbox
 
 /// Types text one key at a time, for fields that refuse a paste.
@@ -33,7 +34,9 @@ import Carbon.HIToolbox
         try? await Task.sleep(for: .milliseconds(80))
         for c in s.replacingOccurrences(of: "\r\n", with: "\n") {
             guard NSWorkspace.shared.frontmostApplication?.processIdentifier == target else { return false }
-            let known: Stroke? = c == "\n" ? (36, []) : c == "\t" ? (48, []) : keys[String(c)]
+            var known: Stroke? = c == "\n" ? (36, []) : c == "\t" ? (48, []) : keys[String(c)]
+            // Sent as a plain character, or macOS would take it for the key that opens the list.
+            if let k = known, KeyCombo.open.matches(Int64(k.code), k.flags) { known = nil }
             for down in [true, false] {
                 let e = CGEvent(keyboardEventSource: source, virtualKey: known?.code ?? 0, keyDown: down)
                 e?.flags = known?.flags ?? []
