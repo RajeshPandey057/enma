@@ -79,7 +79,9 @@ struct HotKey: Equatable {
     }
 
     private var tap: CFMachPort?
-    private var swallowed = Set<Int64>()
+    private var swallowed = Set<Int64>() { didSet { owed.formIntersection(swallowed) } }
+    /// Keys macOS saw go down as a hot key. It has to see them come up too, or it ignores the next press.
+    private var owed = Set<Int64>()
     private(set) var isRunning = false
     /// Called when macOS no longer lets Enma listen, because the permission was taken away.
     var lost: () -> Void = {}
@@ -210,7 +212,7 @@ struct HotKey: Equatable {
             _ = handle(type, e)
         }
         act(.keyDown, key.flags)
-        if !down { act(.keyUp, flags) }
+        if down { owed.formUnion(swallowed.intersection([key.code])) } else { act(.keyUp, flags) }
         if released {
             act(.flagsChanged, flags)
             // A second press that waited behind this one belonged to the same list, so it must not open another.
@@ -299,7 +301,8 @@ struct HotKey: Equatable {
             return true
         case .keyUp:
             if code == KeyCombo.open.code { holdTimer?.invalidate() }
-            return swallowed.remove(code) == nil
+            let isOwed = owed.contains(code)
+            return swallowed.remove(code) == nil || isOwed
         case .keyDown:
             break
         default:

@@ -676,7 +676,7 @@ import XCTest
         // The ordinary way: open, move, let go. The listener hears the rest and the open list is not opened again.
         press(v); XCTAssertTrue(machine.isOpen); XCTAssertTrue(listening); XCTAssertEqual(machine.index, 0)
         press(v); XCTAssertEqual(machine.index, 0, "the listener has this press already")
-        XCTAssertFalse(key(.keyDown, 9, again: true)); XCTAssertFalse(key(.keyUp, 9))
+        XCTAssertFalse(key(.keyDown, 9, again: true)); XCTAssertTrue(key(.keyUp, 9), "macOS has to see the key come up, or it ignores the next press")
         XCTAssertFalse(key(.keyDown, 9)); XCTAssertFalse(key(.keyUp, 9)); XCTAssertEqual(machine.index, 1)
         quiet = try await idle(); XCTAssertFalse(quiet, "the list is open")
         key(.flagsChanged, 58, []); XCTAssertEqual(pasted, [1])
@@ -705,7 +705,7 @@ import XCTest
         var passed: [HotKey] = []; tap.pass = { XCTAssertEqual(keys, [], "or it would come straight back"); passed.append($0) }
         secure = true; press(v); XCTAssertFalse(machine.isOpen); XCTAssertFalse(listening); XCTAssertEqual(passed, [v]); secure = false
         try await Task.sleep(for: .seconds(0.3)); XCTAssertEqual(keys.count, 3); quiet = try await idle(); XCTAssertTrue(quiet)
-        press(pad); XCTAssertEqual(pads, 1); XCTAssertTrue(listening); XCTAssertFalse(key(.keyUp, 45, pad.flags))
+        press(pad); XCTAssertEqual(pads, 1); XCTAssertTrue(listening); XCTAssertTrue(key(.keyUp, 45, pad.flags))
         quiet = try await idle(); XCTAssertTrue(quiet)
 
         // The queue, and the scratchpad key while it runs.
